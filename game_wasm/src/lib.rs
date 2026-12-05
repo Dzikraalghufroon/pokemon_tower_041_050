@@ -10,6 +10,9 @@ const BTN_UP: u8 = 1 << 0;
 const BTN_DOWN: u8 = 1 << 1;
 const BTN_LEFT: u8 = 1 << 2;
 const BTN_RIGHT: u8 = 1 << 3;
+const TRAINER_P1: (f32, f32) = (160.0, 64.0);
+const TRAINER_P2: (f32, f32) = (208.0, 128.0);
+const TRAINER_SPEED: f32 = 0.8;
 
 // 0 = Rumput, 1 = Dinding, 2 = Lantai Es, 3 = Wind Zone / Arus Sungai
 const MAP: [[u8; 15]; 10] = [
@@ -40,6 +43,9 @@ pub struct GameEngine {
     player_vel: Vec2,
     trainer_pos: Vec2,
     trainer_dir: Vec2,
+    trainer_p1: Vec2,
+    trainer_p2: Vec2,
+    patrol_to_p2: bool,
     spotted: bool,
     input_mask: u8,
 }
@@ -48,12 +54,18 @@ pub struct GameEngine {
 impl GameEngine {
     #[wasm_bindgen(constructor)]
     pub fn new(pos_x: f32, pos_y: f32) -> Self {
+        let p1 = Vec2::new(TRAINER_P1.0, TRAINER_P1.1);
+        let p2 = Vec2::new(TRAINER_P2.0, TRAINER_P2.1);
+        let trainer_dir = p2.sub(p1).normalize();
         let mut engine = Self {
             buffer: vec![0; WIDTH * HEIGHT * 4],
             player_pos: Vec2::new(pos_x, pos_y),
             player_vel: Vec2::new(0.0, 0.0),
-            trainer_pos: Vec2::new(176.0, 96.0),
-            trainer_dir: Vec2::new(-1.0, 0.0),
+            trainer_pos: p1,
+            trainer_dir,
+            trainer_p1: p1,
+            trainer_p2: p2,
+            patrol_to_p2: true,
             spotted: false,
             input_mask: 0,
         };
@@ -79,6 +91,22 @@ impl GameEngine {
 
     pub fn get_pos_y(&self) -> f32 {
         self.player_pos.y
+    }
+
+    pub fn get_trainer_x(&self) -> f32 {
+        self.trainer_pos.x
+    }
+
+    pub fn get_trainer_y(&self) -> f32 {
+        self.trainer_pos.y
+    }
+
+    pub fn get_trainer_dir_x(&self) -> f32 {
+        self.trainer_dir.x
+    }
+
+    pub fn get_trainer_dir_y(&self) -> f32 {
+        self.trainer_dir.y
     }
 
     pub fn update(&mut self) {
@@ -120,6 +148,7 @@ impl GameEngine {
             next.y = self.player_pos.y;
         }
         self.player_pos = next;
+        self.update_trainer();
 
         self.spotted = trainer_can_see(
             self.trainer_pos,
@@ -129,6 +158,32 @@ impl GameEngine {
             60.0,
         );
         self.render();
+    }
+
+    fn update_trainer(&mut self) {
+        let target = if self.patrol_to_p2 {
+            self.trainer_p2
+        } else {
+            self.trainer_p1
+        };
+        let to_target = target.sub(self.trainer_pos);
+        if to_target.norm() <= TRAINER_SPEED {
+            self.trainer_pos = target;
+            self.patrol_to_p2 = !self.patrol_to_p2;
+            let next_target = if self.patrol_to_p2 {
+                self.trainer_p2
+            } else {
+                self.trainer_p1
+            };
+            let next_dir = next_target.sub(self.trainer_pos);
+            if next_dir.norm() >= 1e-6 {
+                self.trainer_dir = next_dir.normalize();
+            }
+        } else {
+            let dir = to_target.normalize();
+            self.trainer_dir = dir;
+            self.trainer_pos = self.trainer_pos.add(dir.scale(TRAINER_SPEED));
+        }
     }
 
     fn tile_at(&self, px: f32, py: f32) -> u8 {
@@ -180,6 +235,9 @@ impl GameEngine {
                     self.draw_rect(tx as i32 * 16 + 10, ty as i32 * 16 + 5, 2, 6, [145, 235, 250, 255]);
                 }
             }
+        }
+        for p in [self.trainer_p1, self.trainer_p2] {
+            self.draw_rect(p.x as i32 + 5, p.y as i32 + 5, 3, 3, [255, 160, 80, 255]);
         }
         let (tx, ty) = (self.trainer_pos.x as i32, self.trainer_pos.y as i32);
         self.draw_rect(tx + 2, ty + 2, 12, 12, [40, 80, 220, 255]);
