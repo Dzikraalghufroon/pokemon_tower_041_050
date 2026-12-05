@@ -168,3 +168,9 @@ Unggah hasil pekerjaanmu pada penugasan di **Microsoft Teams** dengan menyertaka
 2. **Berkas `server/game.db`** hasil pengujianmu sendiri di dalam paket pengumpulan (berisi minimal satu akun dengan nama atau NIM-mu, serta kolom baru hasil migrasi SQLite). *(Catatan: apabila kamu juga meng-commit ke Git pribadi, file `.db` ada di `.gitignore`, sehingga perlu ditambahkan eksplisit dengan `git add -f server/game.db`.)*
 3. **Penjelasan singkat (3-5 kalimat)** di bagian bawah `README.md` (dan pada Isian 5.1 di Jobsheet) mengenai **modifikasi vektor** yang kamu buat.
 4. **Berkas [`docs/JOBSHEET_BAB3_VECTOR_VALLEY.docx`](docs/JOBSHEET_BAB3_VECTOR_VALLEY.docx)** yang telah diisi lengkap (potongan kode, tangkapan layar yang menunjukkan terminal, peramban, dan isi `game.db`, serta jawaban analisis).
+
+---
+
+## 8. Penjelasan Modifikasi Vektor (Opsi 1 — Wind Zone / Arus Sungai)
+
+Pada `game_wasm/src/lib.rs`, ditambahkan tipe tile baru bernilai `3` pada `MAP` (area berwarna biru toska dengan indikator panah arah kanan) sebagai *Wind Zone / Arus Sungai*. Konsep Aljabar Linear Bab 3 yang diterapkan adalah **penjumlahan vektor gaya** ($\mathbf{v}_{\text{total}} = \mathbf{u} + \mathbf{w}$), di mana vektor kecepatan input pemain $\mathbf{u}$ dijumlahkan dengan vektor dorong konstan $\mathbf{w} = (0.75, 0.0)$ setiap frame menggunakan `self.player_vel.add(wind)`. Hasil pengujian di game menunjukkan bahwa ketika karakter berada di atas tile `3`, karakter otomatis terdorong ke kanan meskipun tanpa input tombol, bergerak lebih cepat saat searah arus, dan tetap dapat melawan arus dengan kecepatan bersih lebih lambat saat bergerak ke kiri.
