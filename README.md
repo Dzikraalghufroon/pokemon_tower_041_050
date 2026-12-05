@@ -168,3 +168,9 @@ Unggah hasil pekerjaanmu pada penugasan di **Microsoft Teams** dengan menyertaka
 2. **Berkas `server/game.db`** hasil pengujianmu sendiri di dalam paket pengumpulan (berisi minimal satu akun dengan nama atau NIM-mu, serta kolom baru hasil migrasi SQLite). *(Catatan: apabila kamu juga meng-commit ke Git pribadi, file `.db` ada di `.gitignore`, sehingga perlu ditambahkan eksplisit dengan `git add -f server/game.db`.)*
 3. **Penjelasan singkat (3-5 kalimat)** di bagian bawah `README.md` (dan pada Isian 5.1 di Jobsheet) mengenai **modifikasi vektor** yang kamu buat.
 4. **Berkas [`docs/JOBSHEET_BAB3_VECTOR_VALLEY.docx`](docs/JOBSHEET_BAB3_VECTOR_VALLEY.docx)** yang telah diisi lengkap (potongan kode, tangkapan layar yang menunjukkan terminal, peramban, dan isi `game.db`, serta jawaban analisis).
+
+---
+
+## 8. Penjelasan Modifikasi Vektor (Opsi 2 - NPC Trainer Patroli)
+
+Modifikasi Opsi 2 menambahkan patroli NPC Trainer antara `p1=(160,64)` dan `p2=(208,128)`. Arah gerak dihitung dari vektor selisih `Δ = p_target − p_trainer`, lalu dinormalisasi menjadi vektor satuan dengan kecepatan tetap `0.8` px/frame. Setiap kali Trainer mencapai titik akhir, target dibalik dan arah dihitung ulang dengan prosedur yang sama. Vektor satuan ini dipakai `trainer_can_see()` untuk menentukan sudut pandang dan ditampilkan di HUD sebagai indikator arah.
