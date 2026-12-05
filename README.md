@@ -171,6 +171,10 @@ Unggah hasil pekerjaanmu pada penugasan di **Microsoft Teams** dengan menyertaka
 
 ---
 
-## 8. Penjelasan Modifikasi Vektor (Opsi 2 - NPC Trainer Patroli)
+## 8. Penjelasan Modifikasi Vektor
 
+### Opsi 1 — Wind Zone / Arus Sungai
+Pada `game_wasm/src/lib.rs`, ditambahkan tipe tile baru bernilai `3` pada `MAP` (area berwarna biru toska dengan indikator panah arah kanan) sebagai *Wind Zone / Arus Sungai*. Konsep Aljabar Linear Bab 3 yang diterapkan adalah **penjumlahan vektor gaya** ($\mathbf{v}_{\text{total}} = \mathbf{u} + \mathbf{w}$), di mana vektor kecepatan input pemain $\mathbf{u}$ dijumlahkan dengan vektor dorong konstan $\mathbf{w} = (0.75, 0.0)$ setiap frame menggunakan `self.player_vel.add(wind)`. Hasil pengujian di game menunjukkan bahwa ketika karakter berada di atas tile `3`, karakter otomatis terdorong ke kanan meskipun tanpa input tombol, bergerak lebih cepat saat searah arus, dan tetap dapat melawan arus dengan kecepatan bersih lebih lambat saat bergerak ke kiri.
+
+### Opsi 2 — NPC Trainer Patroli
 Modifikasi Opsi 2 menambahkan patroli NPC Trainer antara `p1=(160,64)` dan `p2=(208,128)`. Arah gerak dihitung dari vektor selisih `Δ = p_target − p_trainer`, lalu dinormalisasi menjadi vektor satuan dengan kecepatan tetap `0.8` px/frame. Setiap kali Trainer mencapai titik akhir, target dibalik dan arah dihitung ulang dengan prosedur yang sama. Vektor satuan ini dipakai `trainer_can_see()` untuk menentukan sudut pandang dan ditampilkan di HUD sebagai indikator arah.
