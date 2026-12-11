@@ -1,8 +1,8 @@
-# Vector Valley - Starter Kit Aljabar Linear (Bab 3)
+# Vector Valley · Sprint 2 (Bab 4) — Integrasi ke `pokemon_tower_041_050`
 
-Proyek pembelajaran berbasis proyek (*Project-Based Learning*) menggunakan game RPG bergaya Game Boy Advance ($240 \times 160$ piksel) yang berjalan di peramban dengan **Rust + WebAssembly (WASM)** dan menggunakan **Axum + SQLite** di sisi server.
+Proyek pembelajaran berbasis proyek (*Project-Based Learning*) menggunakan game RPG bergaya Game Boy Advance ($240 \times 160$ piksel) yang berjalan di peramban dengan **Rust + WebAssembly (WASM)** dan **Axum + SQLite** di sisi server.
 
-Mahasiswa bertugas mengimplementasikan fondasi matematika **Bab 3: Ruang Vektor Euclidean** (*Elementary Linear Algebra* - Howard Anton), memodifikasi mekanik game berbasis vektor, serta memperbarui skema basis data SQLite untuk menyimpan progres permainan.
+Folder ini berisi **Sprint 2 (Bab 4: Basis dan Penyelesaian Sistem)** yang sudah diintegrasikan ke proyek Bab 3 milik mahasiswa (`linalg.rs` beserta implementasi dot, norm, normalize, `project_onto`, `slide_along_wall`, dan `trainer_can_see` tetap utuh). Peta baru **Lantai 2 · Jembatan Vektor** menggantikan peta tower, dan pemain menyeberangi sungai dengan menyelesaikan koordinat target dalam basis vektor yang dimiliki.
 
 | Atribut | Keterangan |
 | :--- | :--- |
@@ -31,16 +31,16 @@ Pasang perangkat lunak berikut sebelum mulai. Petunjuk untuk Windows, macOS, dan
    ```bash
    rustup target add wasm32-unknown-unknown
    ```
-4. **`wasm-pack`:** Unduh installer (`wasm-pack-init.exe` untuk Windows atau skrip `init.sh` untuk macOS dan Linux) dari [wasm-bindgen.github.io/wasm-pack/installer/](https://wasm-bindgen.github.io/wasm-pack/installer/), atau pasang melalui Cargo dengan perintah berikut.
+4. **`wasm-pack`:** Unduh installer dari [wasm-bindgen.github.io/wasm-pack/installer/](https://wasm-bindgen.github.io/wasm-pack/installer/), atau pasang melalui Cargo dengan perintah berikut.
    ```bash
    cargo install wasm-pack
    ```
-5. **Git:** Unduh di [git-scm.com/downloads](https://git-scm.com/downloads) untuk `git clone https://github.com/kyeiki/25ti2103-alin.git` (pengumpulan tugas & penilaian dilakukan melalui **Microsoft Teams**, bukan GitHub Classroom).
-6. **Peramban modern** (Chrome, Edge, Firefox, atau Safari) dan **koneksi internet saat kompilasi pertama** agar crate Rust dan `wasm-opt` dapat diunduh secara otomatis.
+5. **Git:** Unduh di [git-scm.com/downloads](https://git-scm.com/downloads) (pengumpulan tugas & penilaian dilakukan melalui **Microsoft Teams**, bukan GitHub Classroom).
+6. **Peramban modern** (Chrome, Edge, Firefox, atau Safari) dan **koneksi internet saat kompilasi pertama** agar crate Rust dan `wasm-opt` dapat diunduh otomatis.
 
 ### Disarankan / Opsional
-- **Visual Studio Code** ([code.visualstudio.com](https://code.visualstudio.com/)) + ekstensi **`rust-analyzer`** (untuk pelengkapan otomatis dan pemeriksaan kesalahan pada kode Rust).
-- **DB Browser for SQLite** ([sqlitebrowser.org/dl](https://sqlitebrowser.org/dl/)) atau ekstensi **SQLite Viewer** di VS Code untuk memeriksa isi berkas `server/game.db`.
+- **Visual Studio Code** ([code.visualstudio.com](https://code.visualstudio.com/)) + ekstensi **`rust-analyzer`**.
+- **DB Browser for SQLite** ([sqlitebrowser.org/dl](https://sqlitebrowser.org/dl/)) atau ekstensi **SQLite Viewer** di VS Code untuk memeriksa `server/game.db`.
 - SQLite dikompilasi bersama server melalui fitur `bundled` di `server/Cargo.toml`. Node.js tidak diperlukan.
 
 ---
@@ -48,56 +48,49 @@ Pasang perangkat lunak berikut sebelum mulai. Petunjuk untuk Windows, macOS, dan
 ## 2. Struktur Proyek
 
 ```text
-25ti2103-alin/
+pokemon_tower_041_050/
+├── assets/sprites/             # Sprite RGBA yang di-embed oleh engine
 ├── migrations/
-│   └── 01_init.sql           # Skema SQLite awal (buat 02_xxx.sql untuk pembaruan)
+│   ├── 01_init.sql             # Skema SQLite awal
+│   ├── 02_add_stats.sql        # Migrasi Bab 3 (distance_walked)
+│   └── 02b_player_vectors.sql  # [Bab 4] Tabel player_vectors + kolom bridge_open
 ├── game_wasm/
 │   ├── Cargo.toml
 │   └── src/
-│       ├── linalg.rs         # [AREA KERJA UTAMA] Implementasi dan uji unit Bab 3
-│       └── lib.rs            # Engine GBA 240x160 (boleh dimodifikasi untuk tantangan)
+│       ├── linalg.rs           # Vec2 + implementasi Bab 3 (sudah dikerjakan)
+│       ├── basis.rs            # [AREA KERJA UTAMA] determinant, spans_plane, coordinates_in_basis
+│       ├── tower.rs            # Konstanta peta (MAP_ID, MAP_COLUMNS, MAP_ROWS)
+│       ├── vector_items.rs     # Katalog item vektor A, B, C, D
+│       └── lib.rs              # Engine jembatan (peta, sprite, animasi, inventori)
 ├── server/
 │   ├── Cargo.toml
-│   └── src/
-│       └── main.rs           # Backend Axum + koneksi SQLite (game.db)
+│   └── src/main.rs             # Backend Axum + SQLite (login, save, migrasi)
 ├── public/
-│   └── index.html            # Tampilan GBA responsif (Laptop & HP)
+│   ├── index.html              # UI GBA + dialog jembatan vektor
+│   └── vector-preview.js       # Pratinjau visual vektor a, b, dan target
 └── docs/
-    ├── PANDUAN_INSTALASI.md           # Panduan instalasi (Windows, macOS, Linux)
-    └── JOBSHEET_BAB3_VECTOR_VALLEY.docx  # Lembar kerja mahasiswa (kode, tangkapan layar, dan analisis)
+    ├── PANDUAN_INSTALASI.md
+    ├── JOBSHEET_BAB3_VECTOR_VALLEY.docx
+    └── JOBSHEET_BAB4_VECTOR_VALLEY.docx
 ```
 
 ---
 
 ## 3. Alur Kerja & Cara Menjalankan
 
-### Langkah 0: Klon Starter Kit dari GitHub
+### Langkah 1: Lengkapi Fungsi Basis (`game_wasm/src/basis.rs`)
 
-```bash
-git clone https://github.com/kyeiki/25ti2103-alin.git
-cd 25ti2103-alin
-```
+Ketiga fungsi bertanda `todo!()` wajib dikerjakan sesuai materi Bab 4 (determinan, uji span, dan koordinat dalam basis) sebelum uji unit lulus.
 
-### Langkah 1: Implementasikan dan Uji Fungsi Vektor (`cargo test`)
-
-Buka `game_wasm/src/linalg.rs` dan lengkapi seluruh fungsi bertanda `todo!()`. Jalankan perintah berikut untuk menguji implementasimu.
+### Langkah 2: Uji dan Kompilasi ke WebAssembly
 
 ```bash
 cd game_wasm
 cargo test
-```
-
-Pastikan seluruh uji unit berstatus **`ok`** sebelum melanjutkan.
-
-### Langkah 2: Kompilasi ke WebAssembly
-
-Kompilasi kode Rust ke folder `public/pkg`:
-
-```bash
 wasm-pack build --target web --out-dir ../public/pkg
 ```
 
-*(Ulangi perintah ini setiap kali kamu mengubah kode di dalam folder `game_wasm/`).*
+Ulangi perintah `wasm-pack` setiap kali `game_wasm/` berubah.
 
 ### Langkah 3: Jalankan Server dengan SQLite
 
@@ -106,75 +99,68 @@ cd ../server
 cargo run
 ```
 
-Buka **`http://localhost:3000`** di peramban laptop. Untuk mencoba tombol arah virtual di ponsel, akses alamat IP lokal laptop dari jaringan Wi-Fi yang sama.
+Buka `http://localhost:3000`. Gunakan akun uji:
 
-Isi nama pengguna dan kata sandi akun uji, misalnya `uji-vector` dan `Vector-Uji-2026!`. Kedua kolom wajib diisi. SQLite menyimpan hash kata sandi yang dihasilkan dengan Argon2id. Klik **Simpan ke SQLite**, nyalakan ulang server, lalu login kembali dengan kredensial yang sama untuk memulai sesi baru dan memuat posisi terakhir.
+- Nama pengguna `uji-sprint02`
+- Kata sandi `Vector-Uji-02!`
 
----
+Akun dibuat saat login pertama. Akun baru mulai di **Lantai 2 · Jembatan Vektor** pada `(32, 112)`.
 
-## 4. Daftar Tugas Wajib (Sprint 1 - Bab 3)
+### Langkah 4: Mainkan Level Jembatan
 
-### Bagian A: Implementasi Vektor (`game_wasm/src/linalg.rs`)
+1. Gerakkan pemain dengan WASD atau tombol panah untuk memungut item vektor (A, B, C, D) yang tersebar di peta.
+2. Mendekati **signpost** (poles/jembatan) di tepi barat sungai, dekat `(176, 112)`.
+3. Pilih pasangan basis dari inventori, kirim koefisien yang benar untuk target `(4, 2)`.
+4. Setelah jembatan terbuka, seberangi sungai ke sisi timur dan klik **Simpan ke SQLite**.
 
-Lengkapi enam fungsi berikut sesuai materi Bab 3 buku Howard Anton:
+### Langkah 5: Bukti Persistensi
 
-1. `Vec2::dot` - Menghitung hasil kali titik (*dot product*) $\mathbf{u} \cdot \mathbf{v}$.
-2. `Vec2::norm` - Menghitung norma Euclidean $\|\mathbf{v}\|$.
-3. `Vec2::normalize` - Menghasilkan vektor satuan $\frac{\mathbf{v}}{\|\mathbf{v}\|}$ (kembalikan `(0, 0)` jika norma vektor $< 10^{-6}$).
-4. `Vec2::project_onto` - Menghitung proyeksi ortogonal $\text{proj}_{\mathbf{a}}\mathbf{u} = \frac{\mathbf{u} \cdot \mathbf{a}}{\|\mathbf{a}\|^2}\mathbf{a}$.
-5. `Vec2::slide_along_wall` - Menghitung vektor kecepatan sejajar dinding dengan mengurangi komponen yang sejajar dengan vektor normal dinding ($\mathbf{v} - \text{proj}_{\mathbf{n}}\mathbf{v}$).
-6. `trainer_can_see` - Menentukan apakah pemain berada dalam jangkauan dan sudut pandang Trainer. Gunakan norma vektor untuk jarak dan hasil kali titik untuk memperoleh $\cos\theta$.
-
-Di lantai es (tile 2), pemain mempertahankan kecepatan saat tombol arah dilepas. Saat tombol arah ditekan, kecepatan diinterpolasi menuju nilai target.
-
-### Bagian B: Pembaruan Skema SQLite (`migrations/` & `server/`)
-
-1. Buat berkas migrasi baru `migrations/02_add_stats.sql` untuk menambahkan minimal **1 kolom baru** di tabel `player_saves` (contoh: `spotted_count INTEGER DEFAULT 0` untuk mencatat berapa kali pemain terdeteksi oleh Trainer, atau `distance_walked REAL DEFAULT 0.0`).
-2. Perbarui `server/src/main.rs` dan `public/index.html` agar nilai kolom baru ikut disimpan saat tombol **Simpan ke SQLite** ditekan dan dimuat kembali saat pengguna login kembali.
+Hentikan server, jalankan kembali, lalu login dengan akun yang sama. Posisi pemain, status jembatan, dan item vektor yang sudah dipungut harus tetap tersimpan.
 
 ---
 
-## 5. Tantangan Modifikasi Vektor (Pilih Minimal 1)
+## 4. Daftar Tugas Wajib (Bab 4)
 
-Modifikasi `game_wasm/src/lib.rs` (dan/atau `public/index.html`) dengan menambahkan minimal **satu** fitur gameplay baru berbasis konsep vektor:
+### Bagian A: Implementasi Basis (`game_wasm/src/basis.rs`)
 
-* **Opsi 1 - Wind Zone / Arus Sungai:** Tambahkan *tile* baru (`3`) pada `MAP` yang memberikan vektor gaya dorong konstan $\mathbf{w} = (w_x, w_y)$ ke kecepatan pemain setiap frame.
-* **Opsi 2 - NPC Trainer Patroli:** Buat NPC Trainer bergerak bolak-balik antara dua posisi $\mathbf{p}_1$ dan $\mathbf{p}_2$, lalu perbarui `trainer_dir` secara dinamis mengikuti vektor satuan arah geraknya.
-* **Opsi 3 - Custom Map & Obstacle:** Rancang ulang `MAP` menjadi puzzle lantai es (momentum dan interpolasi kecepatan) yang memuat rintangan dinding (proyeksi ortogonal) dan minimal dua NPC Trainer yang memiliki sudut pandang berbeda.
-* **Opsi 4 - Visualisasi Vektor / Sprite AI (Bonus):** Ganti kotak warna dengan *spritesheet* 16×16 yang dibuat dengan AI, atau gambar garis vektor arah hadap Trainer langsung di *framebuffer*.
+1. `determinant(a, b)` — Hitung determinan matriks 2×2 dengan `a` dan `b` sebagai kolom:
+   $$
+   \det([a\ b]) = a_x b_y - a_y b_x
+   $$
+2. `spans_plane(a, b)` — Dua kolom membentang $\mathbb{R}^2$ jika $|\det| > 10^{-6}$.
+3. `coordinates_in_basis(a, b, target)` — Selesaikan $Bc = \text{target}$ dengan aturan Cramer. Kembalikan `None` jika kolom dependen (determinan mendekati nol).
 
----
+### Bagian B: Persistensi SQLite (`migrations/02b_player_vectors.sql`)
 
-## 6. Rubrik Penilaian (Microsoft Teams)
+1. Tabel `player_vectors` menyimpan item vektor per pemain dengan kunci unik `(user_id, item_id)`.
+2. Kolom `bridge_open` pada `player_saves` menyimpan status jembatan.
+3. Perbarui `server/src/main.rs` agar data tersimpan saat tombol **Simpan ke SQLite** ditekan dan dimuat kembali saat login.
+4. Jelaskan bagaimana **unique turn key / kunci unik** mencegah duplikasi saat browser mengulang pengiriman.
 
-Penilaian dilakukan melalui **Microsoft Teams (Assignments)** berdasarkan 4 komponen berikut:
+### Bagian C: Dokumen
 
-| Kriteria | Bobot | Indikator Penilaian |
-| --- | --- | --- |
-| **Kebenaran Matematika (`linalg.rs`)** | **40%** | Seluruh uji unit lulus saat `cargo test` dijalankan dengan kode pengujian asli. Rumus sesuai dengan Bab 3 buku Howard Anton. |
-| **Fungsionalitas Game (WASM)** | **20%** | Game berhasil dikompilasi ke WASM, karakter bergerak mulus dan meluncur di lantai es, serta tanda `!` muncul saat Trainer mendeteksi pemain. |
-| **Pembaruan dan Persistensi SQLite** | **20%** | Berkas migrasi baru valid. Hash kata sandi dan nilai kolom baru tersimpan di `game.db`. Progres dapat dimuat setelah server dinyalakan ulang dan pengguna login kembali. |
-| **Modifikasi Kreatif Berbasis Vektor** | **20%** | Minimal satu modifikasi berfungsi dan konsep vektornya dijelaskan di `README.md` serta lembar kerja mahasiswa. |
-
----
-
-## 7. Ketentuan Pengumpulan (Microsoft Teams)
-
-Pengumpulan dan penilaian tugas dilakukan melalui **Microsoft Teams (tab Assignments)** *(tidak menggunakan GitHub Classroom ataupun Pull Request ke repositori kelas)*.
-
-Unggah hasil pekerjaanmu pada penugasan di **Microsoft Teams** dengan menyertakan:
-
-1. **Arsip proyek kode sumber** (`.zip` berisi `game_wasm/`, `server/`, `public/`, `migrations/`, dan `README.md`). **Kecualikan folder `game_wasm/target/` dan `server/target/`** agar arsip lebih kecil. *(Opsional: kamu boleh mencantumkan tautan repositori GitHub pribadimu di catatan pengumpulan MS Teams atau Jobsheet jika menyimpan arsip kode di GitHub.)*
-2. **Berkas `server/game.db`** hasil pengujianmu sendiri di dalam paket pengumpulan (berisi minimal satu akun dengan nama atau NIM-mu, serta kolom baru hasil migrasi SQLite). *(Catatan: apabila kamu juga meng-commit ke Git pribadi, file `.db` ada di `.gitignore`, sehingga perlu ditambahkan eksplisit dengan `git add -f server/game.db`.)*
-3. **Penjelasan singkat (3-5 kalimat)** di bagian bawah `README.md` (dan pada Isian 5.1 di Jobsheet) mengenai **modifikasi vektor** yang kamu buat.
-4. **Berkas [`docs/JOBSHEET_BAB3_VECTOR_VALLEY.docx`](docs/JOBSHEET_BAB3_VECTOR_VALLEY.docx)** yang telah diisi lengkap (potongan kode, tangkapan layar yang menunjukkan terminal, peramban, dan isi `game.db`, serta jawaban analisis).
+- Isi [`docs/JOBSHEET_BAB4_VECTOR_VALLEY.docx`](docs/JOBSHEET_BAB4_VECTOR_VALLEY.docx) (perhitungan, kode, output tes, dan tangkapan layar).
+- Unggah lewat **Microsoft Teams (Assignments)**.
 
 ---
 
-## 8. Penjelasan Modifikasi Vektor
+## 5. Catatan Integrasi Bab 3 → Bab 4
 
-### Opsi 1 — Wind Zone / Arus Sungai
-Pada `game_wasm/src/lib.rs`, ditambahkan tipe tile baru bernilai `3` pada `MAP` (area berwarna biru toska dengan indikator panah arah kanan) sebagai *Wind Zone / Arus Sungai*. Konsep Aljabar Linear Bab 3 yang diterapkan adalah **penjumlahan vektor gaya** ($\mathbf{v}_{\text{total}} = \mathbf{u} + \mathbf{w}$), di mana vektor kecepatan input pemain $\mathbf{u}$ dijumlahkan dengan vektor dorong konstan $\mathbf{w} = (0.75, 0.0)$ setiap frame menggunakan `self.player_vel.add(wind)`. Hasil pengujian di game menunjukkan bahwa ketika karakter berada di atas tile `3`, karakter otomatis terdorong ke kanan meskipun tanpa input tombol, bergerak lebih cepat saat searah arus, dan tetap dapat melawan arus dengan kecepatan bersih lebih lambat saat bergerak ke kiri.
+| Perubahan | Keterangan |
+| :--- | :--- |
+| `game_wasm/src/lib.rs` | Diganti dengan engine Sprint 2 (peta sungai + jembatan, sprite, inventori). |
+| `game_wasm/src/linalg.rs` | **Dipertahankan** berisi implementasi Bab 3 mahasiswa (uji unit Bab 3 tetap `ok`). |
+| `public/index.html` | Diganti dengan UI dialog jembatan vektor dan katalog inventori. |
+| `server/src/main.rs` | Diganti versi Bab 4: tabel `player_vectors` + `bridge_open`, tanpa `distance_walked`. |
+| `migrations/01_init.sql` | Default `map_id` berubah menjadi `vector_bridge`. |
+| `assets/sprites/bridge-plaque.rgba` | **Dibuat ulang** — starter Bab 4 tidak menyertakan berkas ini, sehingga paket starter tidak dapat dikompilasi. |
+| Peta tower (wind zone, patroli Trainer) | Fitur Bab 3 tetap tercatat di `docs/JOBSHEET_BAB3_VECTOR_VALLEY.docx` dan dapat dipulihkan dari riwayat Git. |
 
-### Opsi 2 — NPC Trainer Patroli
-Modifikasi Opsi 2 menambahkan patroli NPC Trainer antara `p1=(160,64)` dan `p2=(208,128)`. Arah gerak dihitung dari vektor selisih `Δ = p_target − p_trainer`, lalu dinormalisasi menjadi vektor satuan dengan kecepatan tetap `0.8` px/frame. Setiap kali Trainer mencapai titik akhir, target dibalik dan arah dihitung ulang dengan prosedur yang sama. Vektor satuan ini dipakai `trainer_can_see()` untuk menentukan sudut pandang dan ditampilkan di HUD sebagai indikator arah.
+---
+
+## 6. Ketentuan Pengumpulan (Microsoft Teams)
+
+1. **Arsip proyek kode sumber** (`.zip` berisi `game_wasm/`, `server/`, `public/`, `migrations/`, `assets/`, dan `README.md`). Kecualikan `game_wasm/target/` dan `server/target/`.
+2. **Berkas `server/game.db`** hasil pengujianmu sendiri (berisi minimal satu akun dengan nama/NIM-mu dan tabel `player_vectors`).
+3. **Penjelasan singkat (3-5 kalimat)** tentang cara kerja jembatan vektor dan konsep Bab 4 yang diterapkan.
+4. **Berkas [`docs/JOBSHEET_BAB4_VECTOR_VALLEY.docx`](docs/JOBSHEET_BAB4_VECTOR_VALLEY.docx)** yang telah diisi lengkap.
