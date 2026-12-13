@@ -1,400 +1,318 @@
-const TILE = 16;
-const COLUMNS = 48;
-const ROWS = 32;
-const WIDTH = 240;
-const HEIGHT = 160;
-const SPAWN = [23, 14];
-const SIGNPOST = { x: 22, y: 14, type: 'signpost' };
+const TILE = 32;
+const COLUMNS = 56;
+const ROWS = 60;
+const WIDTH = 480;
+const HEIGHT = 320;
+const SPAWN = [10, 14];
 
-export const encounterNames = Object.freeze(['Trainer', 'Slime Lumut', 'Slime Embun', 'Slime Senja']);
+const TILE_FILES = {
+  floor: 'floor.png',
+  floor_grid: 'floor_grid.png',
+  floor_dark: 'floor_dark.png',
+  wall: 'wall.png',
+  breach: 'breach.png',
+  portal: 'portal.png',
+};
 
-const encounters = [
-  { x: 26, y: 14, sprite: 'trainer' },
-  { x: 11, y: 11, sprite: 'moss-monster' },
-  { x: 38, y: 18, sprite: 'moss-monster', filter: 'hue-rotate(95deg)' },
-  { x: 10, y: 24, sprite: 'moss-monster', filter: 'hue-rotate(295deg)' },
+const BLOCKED = new Set(['wall', 'breach']);
+
+const ROOMS = [
+  { id: 'spawn', x0: 4, y0: 8, x1: 16, y1: 20, floor: 'floor' },
+  { id: 'portal', x0: 22, y0: 6, x1: 34, y1: 22, floor: 'floor' },
+  { id: 'boss', x0: 22, y0: 36, x1: 36, y1: 54, floor: 'floor_dark' },
 ];
 
-const terrain = Array.from({ length: ROWS }, () => Array(COLUMNS).fill('lawn'));
-const scenery = [SIGNPOST];
+const CORRIDORS = [
+  { id: 'c1', x0: 16, y0: 13, x1: 22, y1: 15, floor: 'floor_grid' },
+];
 
-function paint(kind, left, top, right, bottom) {
-  for (let y = top; y <= bottom; y++) terrain[y].fill(kind, left, right + 1);
-}
+const VENTS = [
+  { dir: [0, -1], tiles: [[9, 7], [10, 7]] },
+  { dir: [0, 1],  tiles: [[12, 21], [13, 21]] },
+  { dir: [-1, 0], tiles: [[3, 14], [3, 15]] },
+  { dir: [0, -1], tiles: [[18, 12], [19, 12]] },
+  { dir: [0, 1],  tiles: [[18, 16], [19, 16]] },
+  { dir: [0, -1], tiles: [[27, 5], [28, 5]] },
+  { dir: [-1, 0], tiles: [[21, 9], [21, 10]] },
+  { dir: [0, -1], tiles: [[25, 35], [26, 35]] },
+  { dir: [0, 1],  tiles: [[30, 55], [31, 55]] },
+  { dir: [-1, 0], tiles: [[21, 40], [21, 41]] },
+  { dir: [1, 0],  tiles: [[37, 44], [37, 45]] },
+];
 
-function at(x, y) {
-  return terrain[y]?.[x] ?? 'edge';
-}
+const terrain = Array.from({ length: ROWS }, () => Array(COLUMNS).fill('space'));
 
-// Clearings and paths link the tower, west grove, flower meadow and pond.
-paint('tall', 6, 8, 15, 14);
-paint('tall', 4, 11, 8, 15);
-paint('tall', 31, 19, 44, 26);
-paint('tall', 34, 17, 44, 24);
-paint('tall', 32, 25, 40, 28);
-paint('flowers', 6, 22, 16, 26);
-paint('flowers', 8, 27, 13, 28);
-paint('flowers', 28, 10, 31, 13);
-paint('flowers', 32, 6, 38, 8);
-
-paint('path', 9, 12, 10, 23);
-paint('path', 9, 15, 20, 16);
-paint('path', 14, 9, 15, 16);
-paint('path', 14, 8, 21, 9);
-paint('path', 8, 23, 11, 25);
-paint('path', 10, 24, 24, 25);
-paint('path', 23, 16, 24, 30);
-paint('path', 27, 15, 40, 16);
-paint('path', 32, 9, 33, 16);
-paint('path', 32, 9, 40, 10);
-paint('path', 39, 10, 40, 18);
-paint('path', 37, 17, 40, 18);
-paint('path', 29, 16, 30, 25);
-paint('path', 23, 24, 31, 25);
-paint('path', 30, 25, 33, 26);
-
-paint('stone', 19, 12, 28, 17);
-paint('stone', 20, 11, 27, 18);
-paint('tower', 21, 8, 26, 12);
-scenery.push({ x: 23, y: 12, type: 'tower' });
-
-const pondBanks = [[37, 41], [35, 43], [34, 44], [34, 44], [34, 43], [35, 43], [36, 42], [38, 40]];
-pondBanks.forEach(([left, right], row) => paint('water', left, 20 + row, right, 20 + row));
-
-function tree(x, y) {
-  paint('tree', x, y, x, y);
-  scenery.push({ x, y, type: 'tree' });
-}
-
-// A continuous treeline frames the map, with a few trunks set into the clearing.
-for (let x = 1; x < COLUMNS - 1; x++) {
-  tree(x, 1);
-  if (x % 3 === 1) tree(x, 2);
-  if (x < 22 || x > 25) tree(x, ROWS - 1);
-}
-tree(46, 2);
-for (let y = 3; y < ROWS - 1; y++) {
-  tree(1, y);
-  tree(46, y);
-  if (y % 4 === 0) tree(2, y);
-  if (y % 4 === 2) tree(45, y);
-}
-for (const [x, y] of [
-  [5, 5], [6, 6], [8, 5], [10, 6], [12, 5], [16, 5], [17, 6], [19, 5],
-  [23, 4], [25, 5], [27, 4], [29, 6], [30, 5], [34, 4], [36, 5], [40, 5], [42, 7],
-  [5, 9], [6, 11], [5, 14], [8, 11], [10, 9], [12, 8], [13, 12], [17, 11],
-  [6, 17], [8, 18], [12, 18], [14, 19], [17, 19], [18, 21], [21, 21], [26, 22],
-  [4, 21], [5, 23], [4, 26], [6, 28], [8, 29], [13, 29], [16, 28], [18, 27],
-  [20, 29], [27, 28], [29, 29], [31, 28], [33, 29], [41, 29], [44, 29],
-  [29, 9], [31, 11], [35, 12], [37, 13], [42, 12], [43, 14], [42, 17], [44, 18],
-  [35, 17], [32, 20], [32, 23], [33, 27], [44, 27],
-]) tree(x, y);
-
-for (const [x, y] of [[20, 13], [27, 13], [19, 17], [28, 17], [22, 21], [25, 21]]) {
-  scenery.push({ x, y, type: 'lantern' });
-}
-
-for (const [id, encounter] of encounters.entries()) {
-  scenery.push({ ...encounter, type: 'actor', id });
-}
-
-function canEnter(x, y) {
-  return x > 0 && x < COLUMNS - 1 && y > 0 && y < ROWS - 1 &&
-    !['tower', 'tree', 'water'].includes(at(x, y)) &&
-    (x !== SIGNPOST.x || y !== SIGNPOST.y) &&
-    !encounters.some(npc => npc.x === x && npc.y === y);
-}
-
-const grassColors = ['#7fb05b', '#82b35e', '#83b45f', '#7eaf59'];
-const pathColors = ['#d9b880', '#dcbc85', '#d5b37a', '#d9b880'];
-const stoneColors = ['#a2aea9', '#a7b4ae', '#9eaca6', '#acb8b1'];
-
-function rect(ctx, color, x, y, w, h) {
-  ctx.fillStyle = color;
-  ctx.fillRect(x, y, w, h);
-}
-
-function drawGround(ctx, tx, ty, time) {
-  const kind = at(tx, ty);
-  const x = tx * TILE;
-  const y = ty * TILE;
-  const seed = (Math.imul(tx + 1, 73856093) ^ Math.imul(ty + 1, 19349663)) >>> 0;
-  const variant = seed % 4;
-  const fleckX = x + 3 + ((seed >>> 5) % 8);
-  const fleckY = y + 3 + ((seed >>> 12) % 9);
-
-  if (kind === 'water') {
-    rect(ctx, '#459ea7', x, y, 16, 16);
-    if (at(tx, ty - 1) !== 'water') {
-      rect(ctx, '#466c52', x, y, 16, 2);
-      rect(ctx, '#6bc5b2', x, y + 2, 16, 2);
-    }
-    if (at(tx, ty + 1) !== 'water') {
-      rect(ctx, '#6bc5b2', x, y + 11, 16, 3);
-      rect(ctx, '#567b54', x, y + 14, 16, 2);
-    }
-    if (at(tx - 1, ty) !== 'water') {
-      rect(ctx, '#567b54', x, y, 2, 16);
-      rect(ctx, '#6bc5b2', x + 2, y + 2, 2, 12);
-    }
-    if (at(tx + 1, ty) !== 'water') {
-      rect(ctx, '#567b54', x + 14, y, 2, 16);
-      rect(ctx, '#6bc5b2', x + 12, y + 2, 2, 12);
-    }
-    const phase = Math.floor(time / 230) + variant;
-    const waveX = x + 4 + (phase % 4);
-    const waveY = y + 5 + ((seed >>> 8) % 5);
-    rect(ctx, '#3e8997', x + 5, y + 11, 6, 1);
-    if (variant !== 0) rect(ctx, '#7bc5c3', waveX, waveY, phase % 2 ? 4 : 3, 1);
-    if (seed % 13 === 0) {
-      rect(ctx, '#397c65', x + 6, y + 5, 5, 4);
-      rect(ctx, '#85ae67', x + 7, y + 5, 3, 2);
-      rect(ctx, '#f2b1bc', x + 8, y + 4, 2, 1);
-    }
-    return;
-  }
-
-  if (kind === 'path') {
-    rect(ctx, pathColors[variant], x, y, 16, 16);
-    const hasPaving = (col, row) => ['path', 'stone', 'tower'].includes(at(col, row));
-    if (!hasPaving(tx, ty - 1)) rect(ctx, '#ebca90', x, y, 16, 2);
-    if (!hasPaving(tx, ty + 1)) rect(ctx, '#b79462', x, y + 14, 16, 2);
-    if (!hasPaving(tx - 1, ty)) rect(ctx, '#edcc93', x, y, 2, 16);
-    if (!hasPaving(tx + 1, ty)) rect(ctx, '#c5a270', x + 14, y, 2, 16);
-    rect(ctx, variant % 2 ? '#be9c6b' : '#f1d6a1', fleckX, fleckY, 2, 1);
-    return;
-  }
-
-  if (kind === 'stone' || kind === 'tower') {
-    rect(ctx, '#758b83', x, y, 16, 16);
-    const isPlaza = (col, row) => ['stone', 'tower'].includes(at(col, row));
-    if (!isPlaza(tx, ty - 1)) rect(ctx, '#d5d4aa', x, y, 16, 2);
-    if (!isPlaza(tx, ty + 1)) rect(ctx, '#516d60', x, y + 14, 16, 2);
-    if (!isPlaza(tx - 1, ty)) rect(ctx, '#c6caa5', x, y, 2, 16);
-    if (!isPlaza(tx + 1, ty)) rect(ctx, '#596f63', x + 14, y, 2, 16);
-    rect(ctx, stoneColors[variant], x + 2, y + 2, 12, 12);
-    rect(ctx, '#c3cdc0', x + 2, y + 2, 12, 1);
-    rect(ctx, '#899d92', x + 3, y + 13, 11, 1);
-    if (ty === 16 && (tx === 23 || tx === 24)) {
-      rect(ctx, '#d3c7a0', x + (tx === 23 ? 10 : 2), y + 4, 4, 8);
-    }
-    return;
-  }
-
-  const dense = kind === 'tall';
-  rect(ctx, dense ? '#75a858' : grassColors[variant], x, y, 16, 16);
-  if (dense || variant > 0) {
-    const sway = (Math.floor(time / 200) + variant) % 4 === 0 ? 1 : 0;
-    rect(ctx, '#619c51', fleckX, fleckY, 3, 3);
-    rect(ctx, '#a0c775', fleckX + (dense ? sway : 0), fleckY - 1, 1, 2);
-    if (dense) {
-      rect(ctx, '#579250', x + 3, y + 12, 5, 2);
-      rect(ctx, '#a6cc77', x + 3 + sway, y + 9, 1, 3);
-      rect(ctx, '#91be69', x + 6 + sway, y + 10, 1, 2);
+function fillRect(kind, x0, y0, x1, y1) {
+  for (let y = y0; y <= y1; y++) {
+    const row = terrain[y];
+    if (!row) continue;
+    for (let x = x0; x <= x1 && x < COLUMNS; x++) {
+      if (x >= 0) row[x] = kind;
     }
   }
-  if (kind === 'flowers' && variant !== 0) {
-    const petals = ['#f4d881', '#f7d681', '#eb9d9e', '#f5e7c6'];
-    rect(ctx, '#547d47', fleckX + 1, fleckY + 1, 1, 3);
-    rect(ctx, petals[variant], fleckX, fleckY - 1, 3, 3);
-    rect(ctx, '#cb8757', fleckX + 1, fleckY, 1, 1);
-    if (variant === 3) rect(ctx, '#f4d881', x + 12, y + 4, 2, 2);
-  }
 }
 
-function drawTree(ctx, x, y, lighter) {
-  rect(ctx, '#64904f', x - 3, y + 9, 22, 5);
-  rect(ctx, '#575043', x + 5, y + 2, 6, 11);
-  rect(ctx, '#9a7951', x + 6, y + 5, 2, 7);
-  rect(ctx, '#315c47', x - 1, y - 8, 18, 14);
-  rect(ctx, '#315c47', x + 3, y - 13, 10, 21);
-  rect(ctx, '#315c47', x - 4, y - 3, 24, 7);
-  rect(ctx, '#3a7752', x - 3, y - 4, 22, 7);
-  rect(ctx, '#3a7752', x + 1, y - 10, 15, 15);
-  rect(ctx, '#3a7752', x + 5, y - 12, 7, 15);
-  const leaves = lighter ? '#65a15a' : '#548f55';
-  rect(ctx, leaves, x - 1, y - 6, 15, 6);
-  rect(ctx, leaves, x + 3, y - 10, 9, 12);
-  rect(ctx, '#7ab367', x + 3, y - 8, 6, 2);
-  rect(ctx, '#7ab367', x + 1, y - 5, 3, 2);
-  rect(ctx, '#8dba6b', x + 10, y - 4, 2, 1);
-  rect(ctx, '#4b8753', x + 15, y - 1, 3, 2);
-}
-
-function drawTower(ctx) {
-  const x = 21 * TILE;
-  const y = 8 * TILE;
-  const put = (color, dx, dy, w, h) => rect(ctx, color, x + dx, y + dy, w, h);
-  put('#687f72', -6, 70, 108, 10);
-  put('#3d5256', 2, 15, 92, 62);
-  put('#839c9a', 5, 17, 86, 55);
-  put('#a9bab0', 11, 17, 56, 53);
-  put('#738d8b', 69, 17, 21, 54);
-  for (let row = 26; row < 69; row += 8) {
-    put('#92aaa3', 8, row, 79, 1);
-    for (let col = row % 16 ? 13 : 21; col < 90; col += 15) {
-      put('#92aaa3', col, row - 6, 1, 6);
-    }
-  }
-  for (const side of [0, 77]) {
-    put('#455c60', side, 12, 19, 63);
-    put('#8ea7a2', side + 2, 17, 15, 54);
-    put('#bac9ba', side + 2, 17, 4, 54);
-    put('#50676e', side + 6, 38, 7, 13);
-    put('#7faaa7', side + 7, 39, 2, 9);
-    put('#455c60', side - 2, 12, 23, 8);
-    put('#b3c2b6', side - 2, 11, 23, 3);
-  }
-  put('#3e5965', 16, 13, 64, 12);
-  put('#4d7480', 20, 9, 56, 10);
-  put('#5b8790', 25, 5, 46, 9);
-  put('#719c9c', 31, 1, 34, 7);
-  put('#8ab1aa', 38, 0, 20, 4);
-  put('#86a8a3', 20, 18, 56, 2);
-  put('#526b70', 16, 23, 64, 4);
-  put('#4e6364', 38, 44, 20, 31);
-  put('#4e6364', 42, 41, 12, 6);
-  put('#d0bc91', 40, 46, 16, 27);
-  put('#d0bc91', 43, 43, 10, 6);
-  put('#594e49', 43, 49, 10, 24);
-  put('#8b664e', 44, 50, 4, 22);
-  put('#d8be72', 49, 62, 2, 2);
-  put('#c0bda6', 35, 74, 26, 2);
-  put('#92a39a', 33, 77, 30, 2);
-  put('#486c72', 44, 29, 8, 9);
-  put('#82bab2', 46, 30, 4, 6);
-}
-
-function drawLantern(ctx, x, y) {
-  rect(ctx, '#6b8068', x + 4, y + 11, 9, 3);
-  rect(ctx, '#738c84', x + 5, y + 10, 7, 3);
-  rect(ctx, '#526b64', x + 7, y + 3, 3, 8);
-  rect(ctx, '#4e6861', x + 5, y, 7, 6);
-  rect(ctx, '#e8c881', x + 6, y + 1, 5, 4);
-  rect(ctx, '#fff0ad', x + 7, y + 1, 2, 3);
-  rect(ctx, '#48665c', x + 6, y - 2, 5, 2);
-}
-
-function drawSignpost(ctx, x, y, image) {
-  if (image?.complete && image.naturalWidth) {
-    ctx.drawImage(image, x - 8, y - 4);
-  } else {
-    rect(ctx, '#644433', x + 6, y + 6, 5, 9);
-    rect(ctx, '#395b61', x - 7, y - 2, 30, 10);
-  }
-}
-
-function drawActor(ctx, actor, image, time) {
-  const x = actor.x * TILE;
-  const y = actor.y * TILE;
-  const slime = actor.sprite === 'moss-monster';
-  const bob = slime && (Math.floor(time / 220) + actor.id) % 5 === 0 ? 1 : 0;
-  rect(ctx, '#32584455', x + 3, y + 12, 10, 3);
-  if (image?.complete && image.naturalWidth) {
-    ctx.filter = actor.filter ?? 'none';
-    ctx.drawImage(image, x, y - bob, TILE, TILE);
-    ctx.filter = 'none';
-    return;
-  }
-  // Show a silhouette while the sprite is loading.
-  rect(ctx, '#354e4e', x + 4, y + (slime ? 8 : 4) - bob, 8, slime ? 5 : 9);
-  rect(ctx, ['#c37953', '#94b65f', '#72b8c6', '#c59869'][actor.id] ?? '#d9a965',
-    x + 5, y + (slime ? 7 : 3) - bob, 6, 5);
-}
-
-function cameraOffset(tile, anchor, viewport, mapTiles) {
-  return Math.min(Math.max(tile * TILE + TILE / 2 - anchor, 0), mapTiles * TILE - viewport);
-}
-
-export class Courtyard {
-  constructor(canvas) {
-    canvas.width = WIDTH;
-    canvas.height = HEIGHT;
-    this.ctx = canvas.getContext('2d');
-    this.ctx.imageSmoothingEnabled = false;
-    this.player = { x: SPAWN[0], y: SPAWN[1], sprite: 'adventurer' };
-    this.sprites = {};
-    if (typeof Image !== 'undefined') {
-      for (const name of ['adventurer', 'trainer', 'moss-monster', 'polban-sign']) {
-        const image = new Image();
-        image.src = new URL(`./sprites/${name}.png`, import.meta.url).href;
-        this.sprites[name] = image;
+function drawWallRing(x0, y0, x1, y1) {
+  for (let y = y0 - 1; y <= y1 + 1; y++) {
+    for (let x = x0 - 1; x <= x1 + 1; x++) {
+      if (x < 0 || x >= COLUMNS || y < 0 || y >= ROWS) continue;
+      if (x === x0 - 1 || x === x1 + 1 || y === y0 - 1 || y === y1 + 1) {
+        if (terrain[y][x] === 'space') terrain[y][x] = 'wall';
       }
     }
   }
+}
 
-  // Move by whole tiles, stopping at the first obstacle. Diagonals need both side tiles clear.
-  move(dx, dy) {
-    if (!Number.isSafeInteger(dx) || !Number.isSafeInteger(dy)) return false;
-    const steps = Math.max(Math.abs(dx), Math.abs(dy));
-    const startX = this.player.x;
-    const startY = this.player.y;
-    for (let step = 1; step <= steps; step++) {
-      const x = startX + Math.sign(dx) * Math.round(step * Math.abs(dx) / steps);
-      const y = startY + Math.sign(dy) * Math.round(step * Math.abs(dy) / steps);
-      const prevX = this.player.x;
-      const prevY = this.player.y;
-      if (!canEnter(x, y) || (x !== prevX && y !== prevY &&
-          (!canEnter(x, prevY) || !canEnter(prevX, y)))) break;
-      this.player.x = x;
-      this.player.y = y;
+for (const r of ROOMS) fillRect(r.floor, r.x0, r.y0, r.x1, r.y1);
+for (const c of CORRIDORS) fillRect(c.floor, c.x0, c.y0, c.x1, c.y1);
+for (const r of ROOMS) drawWallRing(r.x0, r.y0, r.x1, r.y1);
+for (const c of CORRIDORS) drawWallRing(c.x0, c.y0, c.x1, c.y1);
+
+for (const v of VENTS) for (const [x,y] of v.tiles) terrain[y][x] = 'breach';
+
+const SCENERY = [
+  { x: 31, y: 9, type: 'terminal' },
+  { x: 35, y: 13, type: 'portal', w: 1, h: 3, target: [29, 44] },
+  { x: 28, y: 35, type: 'portal', w: 1, h: 1, target: [28, 20] },
+  { x: 6, y: 9, type: 'crate' },
+  { x: 15, y: 9, type: 'crate' },
+];
+
+const ENCOUNTERS = [
+  { x: 32, y: 46, sprite: 'monster' },
+  { x: 28, y: 14, sprite: 'drone' },
+];
+
+const DECOR_BOX = {
+  portal:   { w: 2, h: 4, dx: -0.5, dy: -1.2 },
+  terminal: { w: 1.5, h: 2, dx: -0.25, dy: -1 },
+  capsule:  { w: 1, h: 2, dx: 0, dy: -1 },
+  crate:    { w: 1, h: 1, dx: 0, dy: 0 },
+};
+
+function at(x, y) { return terrain[y]?.[x] ?? 'space'; }
+
+export class Courtyard {
+  constructor(canvas) {
+    canvas.width = WIDTH; canvas.height = HEIGHT;
+    this.ctx = canvas.getContext('2d'); this.ctx.imageSmoothingEnabled = false;
+    this.player = { x: SPAWN[0], y: SPAWN[1], sprite: 'mecha' };
+    this.sprites = {}; this.tiles = {};
+    this.portalOpen = false;
+    this.suctionEnabled = false;
+    this.lastWind = 0;
+    this.flashStart = -1e6;
+    this.teleported = false;
+    this.renderBg();
+    
+    for (const [k, f] of Object.entries({mecha:'adventurer', drone:'trainer', monster:'moss-monster'})) {
+      const img = new Image(); img.src = `./sprites/${f}.png`; this.sprites[k] = img;
     }
-    return this.player.x !== startX || this.player.y !== startY;
+    for (const [k, f] of Object.entries(TILE_FILES)) {
+      const img = new Image(); img.src = `./sprites/tiles/${f}`; this.tiles[k] = img;
+    }
+    for (const k of ['terminal', 'crate', 'capsule']) {
+      const img = new Image(); img.src = `./sprites/tiles/${k}.png`; this.tiles[k] = img;
+    }
   }
 
-  nearSignpost() {
-    const { x, y } = this.player;
-    return Math.abs(SIGNPOST.x - x) + Math.abs(SIGNPOST.y - y) === 1;
+  renderBg() {
+    this.bgCanvas = document.createElement('canvas');
+    this.bgCanvas.width = COLUMNS * TILE; this.bgCanvas.height = ROWS * TILE;
+    const bctx = this.bgCanvas.getContext('2d');
+    bctx.fillStyle = '#04060c'; bctx.fillRect(0, 0, this.bgCanvas.width, this.bgCanvas.height);
+    for (let i = 0; i < 400; i++) {
+      const x = Math.abs(Math.sin(i * 123.45) * this.bgCanvas.width);
+      const y = Math.abs(Math.cos(i * 678.90) * this.bgCanvas.height);
+      const alpha = Math.abs(Math.sin(i)) * 0.5 + 0.2;
+      bctx.fillStyle = `rgba(200, 220, 255, ${alpha})`;
+      bctx.fillRect(x, y, 1.5, 1.5);
+    }
   }
 
-  nearby() {
-    const { x, y } = this.player;
-    const id = encounters.findIndex(npc => Math.abs(npc.x - x) + Math.abs(npc.y - y) === 1);
-    return id === -1 ? null : id;
+  openPortal() { this.portalOpen = true; }
+
+  ventCenter(v) {
+    let sx = 0, sy = 0;
+    for (const [x, y] of v.tiles) { sx += x; sy += y; }
+    return [(sx / v.tiles.length + 0.5) * TILE, (sy / v.tiles.length + 0.5) * TILE];
   }
 
-  // Player coordinates use tiles. Camera coordinates are pixels in the map.
-  state() {
-    const { x, y } = this.player;
-    return {
-      x, y,
-      cameraX: cameraOffset(x, WIDTH / 2, WIDTH, COLUMNS),
-      cameraY: cameraOffset(y, 112, HEIGHT, ROWS),
-    };
+  windForce(x, y) {
+    for (const v of VENTS) {
+      const [dx, dy] = v.dir;
+      const xs = v.tiles.map(t => t[0]);
+      const ys = v.tiles.map(t => t[1]);
+      const minX = Math.min(...xs), maxX = Math.max(...xs);
+      const minY = Math.min(...ys), maxY = Math.max(...ys);
+      if (dx === 0) {
+        if (x < minX || x > maxX) continue;
+        const dist = dy === -1 ? y - maxY : minY - y;
+        if (dist >= 1 && dist <= 4) return [dx, dy];
+      } else {
+        if (y < minY || y > maxY) continue;
+        const dist = dx === 1 ? minX - x : x - maxX;
+        if (dist >= 1 && dist <= 4) return [dx, dy];
+      }
+    }
+    return null;
+  }
+
+  stepWind(now) {
+    if (!this.suctionEnabled || now - (this.lastWind || 0) < 320) return;
+    const force = this.windForce(this.player.x, this.player.y);
+    if (!force) return;
+    this.lastWind = now;
+    const nx = this.player.x + force[0], ny = this.player.y + force[1];
+    if (at(nx, ny) === 'breach' || at(nx, ny) === 'space') {
+      this.player.x = SPAWN[0];
+      this.player.y = SPAWN[1];
+      return;
+    }
+    if (this.canEnter(nx, ny)) { this.player.x = nx; this.player.y = ny; }
+  }
+
+  canEnter(x, y) {
+    if (x < 0 || x >= COLUMNS || y < 0 || y >= ROWS) return false;
+    const kind = at(x, y);
+    if (BLOCKED.has(kind)) return false;
+    if (SCENERY.some(s => s.type === 'portal' && !this.portalOpen && x >= s.x && x < s.x + (s.w || 1) && y >= s.y && y < s.y + (s.h || 1))) return false;
+    if (SCENERY.some(s => s.type !== 'portal' && x === s.x && y === s.y)) return false;
+    if (ENCOUNTERS.some(n => n.x === x && n.y === y)) return false;
+    return true;
+  }
+
+  move(dx, dy) {
+    const nx = this.player.x + dx, ny = this.player.y + dy;
+    const p = SCENERY.find(s => s.type === 'portal' && nx >= s.x && nx < s.x + (s.w || 1) && ny >= s.y && ny < s.y + (s.h || 1));
+    if (p && this.portalOpen) {
+      [this.player.x, this.player.y] = p.target;
+      this.flashStart = performance.now();
+      return true;
+    }
+    if (this.canEnter(nx, ny)) {
+      this.player.x = nx; this.player.y = ny; return true;
+    }
+    return false;
+  }
+
+  drawWind(ctx, time) {
+    for (const v of VENTS) {
+      const [dx, dy] = v.dir;
+      const [bx, by] = this.ventCenter(v);
+      const reach = TILE * 3.2;
+
+      for (let i = 0; i < 8; i++) {
+        const t = ((time / 700) + i / 8) % 1;
+        const along = -reach + t * reach * 1.35;
+        const jitter = ((i * 37) % 11) - 5;
+        const ox = dy !== 0 ? jitter : 0;
+        const oy = dx !== 0 ? jitter : 0;
+        const alpha = Math.max(0, Math.sin(t * Math.PI)) * 0.7;
+        ctx.strokeStyle = `rgba(175, 230, 255, ${alpha.toFixed(3)})`;
+        ctx.lineWidth = 1 + (i % 3) * 0.4;
+        ctx.beginPath();
+        ctx.moveTo(bx + dx * along + ox, by + dy * along + oy);
+        ctx.lineTo(bx + dx * along + ox + dx * 18, by + dy * along + oy + dy * 18);
+        ctx.stroke();
+      }
+
+      const pulse = 0.18 + 0.12 * Math.sin(time / 260);
+      const grad = ctx.createRadialGradient(bx, by, 2, bx, by, TILE * 1.4);
+      grad.addColorStop(0, `rgba(150, 220, 255, ${pulse.toFixed(3)})`);
+      grad.addColorStop(1, 'rgba(150, 220, 255, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(bx, by, TILE * 1.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   draw(timeMs = 0) {
     const ctx = this.ctx;
     const { cameraX, cameraY } = this.state();
-    const time = Number.isFinite(timeMs) ? Math.max(0, timeMs) : 0;
+    ctx.clearRect(0, 0, WIDTH, HEIGHT);
     ctx.save();
     ctx.translate(-cameraX, -cameraY);
-    const right = cameraX + WIDTH;
-    const bottom = cameraY + HEIGHT;
-    for (let y = Math.floor(cameraY / TILE); y < Math.ceil(bottom / TILE); y++) {
-      for (let x = Math.floor(cameraX / TILE); x < Math.ceil(right / TILE); x++) {
-        drawGround(ctx, x, y, time);
+    if (this.bgCanvas) ctx.drawImage(this.bgCanvas, 0, 0);
+
+    const x0 = Math.max(0, Math.floor(cameraX / TILE)), y0 = Math.max(0, Math.floor(cameraY / TILE));
+    const x1 = Math.min(COLUMNS, Math.ceil((cameraX + WIDTH) / TILE)), y1 = Math.min(ROWS, Math.ceil((cameraY + HEIGHT) / TILE));
+
+    for (let y = y0; y < y1; y++) {
+      for (let x = x0; x < x1; x++) {
+        const k = at(x, y);
+        if (k === 'space') continue;
+        const img = this.tiles[k];
+        if (img?.complete) ctx.drawImage(img, x * TILE, y * TILE, TILE, TILE);
+        else { ctx.fillStyle = k === 'wall' ? '#1a2232' : '#454f65'; ctx.fillRect(x*TILE, y*TILE, TILE, TILE); }
       }
     }
 
-    // Sort at the feet so walking north of a tree hides the player behind its crown.
-    const visible = scenery.filter(prop => prop.type === 'tower' || (
-      prop.x * TILE >= cameraX - 24 && prop.x * TILE < right + 8 &&
-      prop.y * TILE >= cameraY - 16 && prop.y * TILE < bottom + 16
-    ));
-    visible.push({ ...this.player, type: 'actor' });
-    visible.sort((a, b) => a.y - b.y);
-    for (const prop of visible) {
-      const x = prop.x * TILE;
-      const y = prop.y * TILE;
-      switch (prop.type) {
-        case 'tree': drawTree(ctx, x, y, (prop.x + prop.y) % 3 === 0); break;
-        case 'tower': drawTower(ctx); break;
-        case 'lantern': drawLantern(ctx, x, y); break;
-        case 'signpost': drawSignpost(ctx, x, y, this.sprites['polban-sign']); break;
-        case 'actor': drawActor(ctx, prop, this.sprites[prop.sprite], time); break;
+    this.stepWind(timeMs);
+    this.drawWind(ctx, timeMs);
+
+    const inV = (p) => p.x * TILE >= cameraX - TILE && p.x * TILE < cameraX + WIDTH + TILE && p.y * TILE >= cameraY - TILE && p.y * TILE < cameraY + HEIGHT + TILE;
+    const drawables = [
+      ...SCENERY.filter(inV).map(s => ({ ...s, kind: 'decor' })),
+      ...ENCOUNTERS.filter(inV).map(n => ({ ...n, kind: 'actor' })),
+      { ...this.player, kind: 'actor' }
+    ].sort((a, b) => a.y - b.y);
+
+    for (const item of drawables) {
+      const x = item.x * TILE, y = item.y * TILE;
+      if (item.kind === 'decor') {
+        const img = this.tiles[item.type];
+        const box = DECOR_BOX[item.type] || { w: 1, h: 1, dx: 0, dy: 0 };
+        const dx = (item.x + box.dx) * TILE;
+        const dy = (item.y + box.dy) * TILE;
+        const dw = box.w * TILE;
+        const dh = box.h * TILE;
+
+        if (item.type === 'portal') {
+          const cx = dx + dw / 2;
+          const cy = dy + dh / 2;
+          const pulse = this.portalOpen ? 0.35 + 0.2 * Math.sin(timeMs / 260) : 0.12 + 0.05 * Math.sin(timeMs / 400);
+          const glow = ctx.createRadialGradient(cx, cy, 4, cx, cy, dw * 1.1);
+          glow.addColorStop(0, `rgba(90, 180, 255, ${pulse.toFixed(3)})`);
+          glow.addColorStop(1, 'rgba(90, 180, 255, 0)');
+          ctx.fillStyle = glow;
+          ctx.beginPath();
+          ctx.arc(cx, cy, dw * 1.1, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        if (img?.complete) {
+          if (item.type === 'portal' && !this.portalOpen) {
+            ctx.globalAlpha = 0.55;
+            ctx.drawImage(img, dx, dy, dw, dh);
+            ctx.globalAlpha = 1;
+            ctx.strokeStyle = 'rgba(255, 90, 90, 0.8)';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(dx + 2, dy + 2, dw - 4, dh - 4);
+          } else {
+            ctx.drawImage(img, dx, dy, dw, dh);
+          }
+        } else {
+          ctx.fillStyle = item.type === 'portal' ? '#60c0ff' : '#888';
+          ctx.fillRect(dx, dy, dw, dh);
+        }
+      } else {
+        const img = this.sprites[item.sprite];
+        if (img?.complete) ctx.drawImage(img, x, y, TILE, TILE);
+        else { ctx.fillStyle = item.sprite === 'mecha' ? '#9fd4ff' : '#f44'; ctx.fillRect(x, y, TILE, TILE); }
       }
+    }
+
+    const flash = timeMs - this.flashStart;
+    if (flash >= 0 && flash < 320) {
+      ctx.fillStyle = `rgba(180, 225, 255, ${(1 - flash / 320).toFixed(2)})`;
+      ctx.fillRect(cameraX, cameraY, WIDTH, HEIGHT);
     }
     ctx.restore();
   }
+  
+  nearSignpost() { const {x,y} = this.player; return SCENERY.some(s => s.type === 'terminal' && Math.abs(s.x-x)+Math.abs(s.y-y)===1); }
+  nearby() { const {x,y} = this.player; const id = ENCOUNTERS.findIndex(n => Math.abs(n.x-x)+Math.abs(n.y-y)===1); return id===-1?null:id; }
+  state() { const {x,y} = this.player; return {x,y, cameraX: Math.min(Math.max(x*TILE+TILE/2-WIDTH/2, 0), COLUMNS*TILE-WIDTH), cameraY: Math.min(Math.max(y*TILE+TILE/2-HEIGHT/2, 0), ROWS*TILE-HEIGHT)}; }
 }
