@@ -1,5 +1,40 @@
+use serde::Serialize;
+
 pub type Distribution<const N: usize = 2> = [f64; N];
 pub type Transition<const N: usize = 2> = [Distribution<N>; N];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DroneState {
+    Patrol = 0,
+    Suspicious = 1,
+    Alert = 2,
+}
+
+impl DroneState {
+    pub fn from_index(idx: usize) -> Self {
+        match idx {
+            1 => Self::Suspicious,
+            2 => Self::Alert,
+            _ => Self::Patrol,
+        }
+    }
+}
+
+/// Matriks transisi 3-keadaan (Patrol, Suspicious, Alert) untuk drone & boss AI.
+/// Kolom i menyatakan distribusi probabilitas dari keadaan i ke keadaan tujuan.
+pub const DRONE_TRANSITION: Transition<3> = [
+    [0.7, 0.2, 0.1],
+    [0.2, 0.6, 0.2],
+    [0.1, 0.2, 0.7],
+];
+
+/// Matriks transisi saat sensor mendeteksi ancaman (menaikkan peluang menuju Alert).
+pub const ALERT_BIAS_TRANSITION: Transition<3> = [
+    [0.3, 0.1, 0.05],
+    [0.4, 0.4, 0.15],
+    [0.3, 0.5, 0.80],
+];
 
 /// Multiply a column-stochastic transition matrix by a column distribution.
 /// Entry [destination][source] is the probability of moving from source to destination.
@@ -93,5 +128,30 @@ mod tests {
         assert_eq!(sample([0.8, 0.2], 0), (0, 1_013_904_223));
         let (_, seed) = sample([0.0, 1.0], 0);
         assert_eq!(sample([1.0, 0.0], seed), (0, 1_196_435_762));
+    }
+
+    #[test]
+    fn drone_three_state_chain_converges_and_samples() {
+        let mut dist = [1.0, 0.0, 0.0];
+        let step1 = advance(dist, DRONE_TRANSITION);
+        assert!((step1[0] - 0.7).abs() < 1e-12);
+        assert!((step1[1] - 0.2).abs() < 1e-12);
+        assert!((step1[2] - 0.1).abs() < 1e-12);
+
+        for _ in 0..80 {
+            dist = advance(dist, DRONE_TRANSITION);
+        }
+        for p in dist {
+            assert!((p - 1.0 / 3.0).abs() < 1e-6);
+        }
+
+        let mut counts = [0usize; 3];
+        let mut seed = 12345u32;
+        for _ in 0..3000 {
+            let (s, next) = sample(dist, seed);
+            seed = next;
+            counts[s] += 1;
+        }
+        assert!(counts[0] > 800 && counts[1] > 800 && counts[2] > 800);
     }
 }

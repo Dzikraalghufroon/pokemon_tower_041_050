@@ -24,6 +24,22 @@ impl Vec2 {
         Vec2::new(self.x * s, self.y * s)
     }
 
+    pub fn from_angle(angle: f32) -> Vec2 {
+        Vec2::new(angle.cos(), angle.sin())
+    }
+
+    pub fn distance(self, other: Vec2) -> f32 {
+        self.sub(other).norm()
+    }
+
+    pub fn lerp(self, other: Vec2, t: f32) -> Vec2 {
+        let clamped = t.clamp(0.0, 1.0);
+        Vec2::new(
+            self.x + (other.x - self.x) * clamped,
+            self.y + (other.y - self.y) * clamped,
+        )
+    }
+
     /// TUGAS 1 (Bab 3.2): Hitung hasil kali titik `u . v`.
     pub fn dot(self, other: Vec2) -> f32 {
         self.x * other.x + self.y * other.y
@@ -87,6 +103,18 @@ pub fn trainer_can_see(
     cos_theta >= cos_half_fov
 }
 
+/// Jarak terpendek dari titik `p` ke segmen garis `[a, b]` menggunakan proyeksi vektor.
+pub fn point_to_segment_distance(p: Vec2, a: Vec2, b: Vec2) -> f32 {
+    let ab = b.sub(a);
+    let len_sq = ab.dot(ab);
+    if len_sq < 1e-12 {
+        return p.distance(a);
+    }
+    let t = (p.sub(a).dot(ab) / len_sq).clamp(0.0, 1.0);
+    let closest = a.add(ab.scale(t));
+    p.distance(closest)
+}
+
 // ==========================================
 // UJI UNIT (Jalankan cargo test)
 // ==========================================
@@ -123,5 +151,15 @@ mod tests {
         assert!(!trainer_can_see(t_pos, t_dir, Vec2::new(140.0, 100.0), 70.0, 60.0)); // Di belakang
         assert!(!trainer_can_see(t_pos, t_dir, Vec2::new(20.0, 100.0), 70.0, 60.0)); // Terlalu jauh
         assert!(!trainer_can_see(t_pos, t_dir, Vec2::new(100.0, 60.0), 70.0, 60.0)); // Di luar FOV
+    }
+
+    #[test]
+    fn test_laser_vector_and_segment_distance() {
+        let dir = Vec2::from_angle(0.0);
+        assert!((dir.x - 1.0).abs() < 1e-5 && dir.y.abs() < 1e-5);
+        let a = Vec2::new(0.0, 0.0);
+        let b = Vec2::new(10.0, 0.0);
+        assert!((point_to_segment_distance(Vec2::new(5.0, 2.0), a, b) - 2.0).abs() < 1e-5);
+        assert!((point_to_segment_distance(Vec2::new(13.0, 4.0), a, b) - 5.0).abs() < 1e-5);
     }
 }

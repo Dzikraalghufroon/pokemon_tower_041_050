@@ -152,6 +152,10 @@ fn migrate_schema(conn: &mut Connection) -> rusqlite::Result<()> {
             "03_weather_and_battle.sql",
             include_str!("../../migrations/03_weather_and_battle.sql"),
         ),
+        (
+            "04_mecha_salvager.sql",
+            include_str!("../../migrations/04_mecha_salvager.sql"),
+        ),
     ] {
         let applied = tx.query_row(
             "SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE name = ?1)",
@@ -187,6 +191,8 @@ async fn main() {
         .route("/api/login", post(login_or_register))
         .route("/api/progress", post(save_progress))
         .route("/api/battle-logs", get(battle_logs))
+        .route("/api/mecha/save", post(save_mecha_run))
+        .route("/api/mecha/leaderboard", get(mecha_leaderboard))
         .fallback_service(ServeDir::new(&public_dir))
         .with_state(Arc::new(AppState {
             db: Mutex::new(conn),
@@ -457,4 +463,72 @@ async fn battle_logs(
     .await
     .map_err(internal_error)??;
     Ok(([(header::CACHE_CONTROL, "no-store")], Json(logs)))
+}
+
+#[derive(Deserialize, Serialize)]
+struct MechaRun {
+    pilot: String,
+    elapsed_time: f64,
+    damage_taken: i64,
+    hack_attempts: i64,
+}
+
+#[derive(Serialize)]
+struct LeaderboardResponse {
+    runs: Vec<MechaRun>,
+}
+
+async fn save_mecha_run(
+    State(state): State<Arc<AppState>>,
+    Json(req): Json<MechaRun>,
+) -> Result<Json<ErrorResponse>, ApiError> {
+    let pilot = req.pilot.trim().to_string();
+    if pilot.is_empty() || !req.elapsed_time.is_finite() || req.elapsed_time < 0.0 || req.damage_taken < 0 || req.hack_attempts < 0 {
+        return Err(api_error(StatusCode::BAD_REQUEST, "Data misi tidak valid."));
+    }
+    tokio::task::spawn_blocking(move || {
+        let conn = lock(&state.db)?;
+        conn.execute(
+            "INSERT INTO mecha_runs (pilot, elapsed_time, damage_taken, hack_attempts) VALUES (?1, ?2, ?3, ?4)",
+            params![pilot, req.elapsed_time, req.damage_taken, req.hack_attempts],
+        )
+        .map_err(internal_error)?;
+        Ok::<_, ApiError>(())
+    })
+    .await
+    .map_err(internal_error)??;
+    Ok(Json(ErrorResponse { error: "" }))
+}
+
+async fn mecha_leaderboard(
+    State(state): State<Arc<AppState>>,
+) -> Result<([(header::HeaderName, &'static str); 1], Json<LeaderboardResponse>), ApiError> {
+    let runs = tokio::task::spawn_blocking(move || {
+        let conn = lock(&state.db)?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT pilot, elapsed_time, damage_taken, hack_attempts
+                 FROM mecha_runs
+                 ORDER BY elapsed_time ASC, damage_taken ASC
+                 LIMIT 10",
+            )
+            .map_err(internal_error)?;
+        let rows = stmt
+            .query_map([], |row| {
+                Ok(MechaRun {
+                    pilot: row.get(0)?,
+                    elapsed_time: row.get(1)?,
+                    damage_taken: row.get(2)?,
+                    hack_attempts: row.get(3)?,
+                })
+            })
+            .map_err(internal_error)?;
+        rows.collect::<rusqlite::Result<Vec<_>>>().map_err(internal_error)
+    })
+    .await
+    .map_err(internal_error)??;
+    Ok((
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(LeaderboardResponse { runs }),
+    ))
 }
