@@ -151,10 +151,14 @@ button.danger{background:#991b1b;border-color:#f87171;color:#fff;font-weight:700
       <p>Kendalikan robot penyelamat melewati lorong berlaser, genangan oli, dan lubang luar angkasa. Kumpulkan Cipher Vector, retas komputer utama, dan kalahkan Xenomech Overseer!</p>
     </div>
     <div class="hero-panel">
-      <label>Nama Pilot / Callsign
-        <input id="pilot-name" value="Mecha-01" maxlength="24">
+      <label>Username / Nama Pilot
+        <input id="pilot-name" value="Mecha-01" maxlength="24" autocomplete="username">
       </label>
-      <button id="btn-start" class="primary">Mulai Misi</button>
+      <label>Password
+        <input id="pilot-password" type="password" placeholder="Masukkan password" maxlength="64" autocomplete="current-password">
+      </label>
+      <div id="login-status" class="muted" style="font-size:.82rem;min-height:1.1em"></div>
+      <button id="btn-start" class="primary">Login &amp; Mulai Misi</button>
       <div class="guide-grid">
         <div class="guide-box"><strong>Bab 3 · Vektor</strong>Gerak normalisasi, proyeksi geser dinding, rotasi laser &amp; oli licin.</div>
         <div class="guide-box"><strong>Bab 4 · Basis &amp; Span</strong>Kombinasi linear Cipher untuk meretas Gerbang Besi.</div>

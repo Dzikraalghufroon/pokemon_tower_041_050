@@ -15,6 +15,7 @@ use serde::Serialize;
 pub const PLAYER_RADIUS: f32 = 0.30;
 pub const WALK_SPEED: f32 = 4.4;
 pub const SPRINT_SPEED: f32 = 7.2;
+pub const OIL_SLIP_MULTIPLIER: f32 = 1.65;
 pub const SPRINT_ENERGY_COST: f32 = 5.0; // per detik
 pub const IDLE_REGEN_INTERVAL: f32 = 5.0; // detik diam
 pub const IDLE_REGEN_AMOUNT: f32 = 2.0;
@@ -43,6 +44,14 @@ pub struct NearbyPrompt {
 }
 
 #[derive(Clone, Debug, Serialize)]
+pub struct WindZone {
+    pub id: usize,
+    pub center: Vec2,
+    pub radius: f32,
+    pub strength: f32,
+}
+
+#[derive(Clone, Debug, Serialize)]
 pub struct GameSnapshot {
     pub phase: GamePhase,
     pub status_message: String,
@@ -53,6 +62,8 @@ pub struct GameSnapshot {
     pub gate_open: bool,
     pub target_vector: Vec2,
     pub player: Player,
+    pub player_wind: Vec2,
+    pub wind_zones: Vec<WindZone>,
     pub drones: Vec<Drone>,
     pub lasers: Vec<StaticLaser>,
     pub ciphers: Vec<CipherItem>,
@@ -64,6 +75,8 @@ pub struct GameSnapshot {
 pub struct MechaEngine {
     pub map: StationMap,
     pub player: Player,
+    pub player_wind: Vec2,
+    pub wind_zones: Vec<WindZone>,
     pub drones: Vec<Drone>,
     pub lasers: Vec<StaticLaser>,
     pub ciphers: Vec<CipherItem>,
@@ -100,6 +113,8 @@ impl MechaEngine {
                 on_oil: false,
                 sprinting: false,
             },
+            player_wind: Vec2::new(0.0, 0.0),
+            wind_zones: Vec::new(),
             drones: Vec::new(),
             lasers: Vec::new(),
             ciphers: Vec::new(),
@@ -282,6 +297,33 @@ impl MechaEngine {
             })
             .collect();
 
+        self.wind_zones = vec![
+            WindZone {
+                id: 0,
+                center: Vec2::new(17.5, 12.0),
+                radius: 3.8,
+                strength: 3.3,
+            },
+            WindZone {
+                id: 1,
+                center: Vec2::new(19.5, 23.0),
+                radius: 4.2,
+                strength: 3.5,
+            },
+            WindZone {
+                id: 2,
+                center: Vec2::new(30.5, 11.0),
+                radius: 3.6,
+                strength: 3.3,
+            },
+            WindZone {
+                id: 3,
+                center: Vec2::new(38.0, 25.0),
+                radius: 3.6,
+                strength: 3.3,
+            },
+        ];
+
         self.update_laser_endpoints();
     }
 
@@ -380,17 +422,35 @@ impl MechaEngine {
             }
         }
 
-        let speed = if can_sprint { SPRINT_SPEED } else { WALK_SPEED };
-        let target_vel = dir.scale(speed);
+        let mut total_wind = Vec2::new(0.0, 0.0);
+        for zone in &self.wind_zones {
+            let to_hole = zone.center.sub(self.player.pos);
+            let dist = to_hole.norm();
+            if dist < zone.radius && dist > 1e-4 {
+                let falloff = 1.0 - (dist / zone.radius) * 0.55;
+                let pull = to_hole.normalize().scale(zone.strength * falloff);
+                total_wind = total_wind.add(pull);
+            }
+        }
+        self.player_wind = total_wind;
 
         let cur_tile = self.map.tile_at_pos(self.player.pos);
         self.player.on_oil = cur_tile == TileKind::Oil;
 
-        // Pada genangan oli, gesekan rendah sehingga robot meluncur menggunakan interpolasi vektor
-        let accel_rate = if self.player.on_oil { 2.1 } else { 22.0 };
+        let speed = if can_sprint { SPRINT_SPEED } else { WALK_SPEED };
+        let slip_mult = if self.player.on_oil {
+            OIL_SLIP_MULTIPLIER
+        } else {
+            1.0
+        };
+        let player_effort = dir.scale(speed * slip_mult);
+        let target_vel = player_effort.add(total_wind);
+
+        // Pada genangan oli, gesekan rendah sehingga robot meluncur cepat menggunakan interpolasi vektor
+        let accel_rate = if self.player.on_oil { 2.4 } else { 22.0 };
         let blend = 1.0 - (-accel_rate * dt).exp();
         self.player.vel = self.player.vel.lerp(target_vel, blend);
-        if !moving && !self.player.on_oil && self.player.vel.norm() < 0.08 {
+        if !moving && !self.player.on_oil && total_wind.norm() < 0.05 && self.player.vel.norm() < 0.08 {
             self.player.vel = Vec2::new(0.0, 0.0);
         }
 
@@ -734,6 +794,7 @@ impl MechaEngine {
         };
         self.player.pos = spawn;
         self.player.vel = Vec2::new(0.0, 0.0);
+        self.player_wind = Vec2::new(0.0, 0.0);
         self.player.hp = self.player.max_hp;
         self.player.energy = self.player.max_energy;
         self.player.idle_timer = 0.0;
@@ -785,6 +846,8 @@ impl MechaEngine {
             gate_open: self.map.gate_open,
             target_vector: self.target_vector,
             player: self.player.clone(),
+            player_wind: self.player_wind,
+            wind_zones: self.wind_zones.clone(),
             drones: self.drones.clone(),
             lasers: self.lasers.clone(),
             ciphers: self.ciphers.clone(),
@@ -881,5 +944,61 @@ mod tests {
         assert_eq!(engine.phase, GamePhase::Playing);
         assert_eq!(engine.player.pos, BOSS_GATE_CHECKPOINT_POS);
         assert_eq!(engine.player.hp, 100);
+    }
+
+    #[test]
+    fn void_wind_pulls_idle_player_and_player_can_resist_with_greater_effort() {
+        let mut engine = MechaEngine::new(42);
+        // Tempatkan robot di tepi zona hisap lubang (19.5, 23.0)
+        let hole = Vec2::new(19.5, 23.0);
+        engine.player.pos = Vec2::new(19.5, 20.5);
+        let dist_before = engine.player.pos.distance(hole);
+
+        // Diam -> angin menyeret robot mendekati lubang
+        for _ in 0..5 {
+            engine.tick(0.05, 0.0, 0.0, false, false, false);
+        }
+        let dist_after_idle = engine.player.pos.distance(hole);
+        assert!(
+            dist_after_idle < dist_before,
+            "angin harus menarik pemain ke lubang: before={dist_before}, after={dist_after_idle}"
+        );
+
+        // Melawan arah angin dengan usaha lebih besar (berjalan/sprint menjauh ke atas)
+        let pos_before_resist = engine.player.pos;
+        let dist_before_resist = pos_before_resist.distance(hole);
+        for _ in 0..10 {
+            engine.tick(0.05, 0.0, -1.0, false, false, false);
+        }
+        let dist_after_resist = engine.player.pos.distance(hole);
+        assert!(
+            dist_after_resist > dist_before_resist,
+            "pemain harus bisa melawan angin dengan usaha lebih besar: before={dist_before_resist}, after={dist_after_resist}"
+        );
+    }
+
+    #[test]
+    fn oil_tile_boosts_slip_speed_and_slides_with_momentum() {
+        let mut engine = MechaEngine::new(42);
+        // Tempatkan robot di genangan oli koridor kiri-atas (7.5, 10.5)
+        engine.player.vel = Vec2::new(0.0, 5.0);
+        for _ in 0..8 {
+            engine.player.pos = Vec2::new(7.5, 10.5);
+            engine.tick(0.05, 0.0, 1.0, false, false, false);
+        }
+        let speed_on_oil = engine.player.vel.norm();
+        assert!(
+            speed_on_oil > WALK_SPEED,
+            "kecepatan di oli harus lebih cepat dari WALK_SPEED ({WALK_SPEED}): got {speed_on_oil}"
+        );
+
+        // Lepas tombol gerak -> robot tetap meluncur karena gesekan rendah (lerp)
+        engine.player.pos = Vec2::new(7.5, 10.5);
+        engine.tick(0.05, 0.0, 0.0, false, false, false);
+        assert!(
+            engine.player.vel.norm() > 4.5,
+            "robot harus mempertahankan momentum luncur di atas oli: got {}",
+            engine.player.vel.norm()
+        );
     }
 }

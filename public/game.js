@@ -17,6 +17,7 @@ let hackingOpen = false;
 let pendingAttack = false;
 let pendingInteract = false;
 let victorySaved = false;
+let authToken = null;
 
 const keys = new Set();
 const touchMove = { x: 0, y: 0, sprint: false };
@@ -83,6 +84,42 @@ async function refreshLeaderboardUI() {
 
 function escapeHtml(str) {
   return String(str).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+async function loginAndStart() {
+  const username = (el('pilot-name').value || '').trim();
+  const password = el('pilot-password').value || '';
+  const statusEl = el('login-status');
+
+  if (!username || !password) {
+    statusEl.textContent = 'Username dan password wajib diisi.';
+    statusEl.style.color = '#f87171';
+    return;
+  }
+
+  statusEl.textContent = 'Memeriksa akun...';
+  statusEl.style.color = 'var(--muted)';
+
+  try {
+    const res = await fetch('/api/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      statusEl.textContent = data.error || data.message || 'Username atau password salah.';
+      statusEl.style.color = '#f87171';
+      return;
+    }
+    authToken = data.token || null;
+    statusEl.textContent = '';
+  } catch {
+    // Offline/static server mode: lanjutkan dengan penyimpanan lokal
+    statusEl.textContent = '';
+  }
+
+  startNewMission();
 }
 
 function startNewMission() {
@@ -377,7 +414,13 @@ window.addEventListener('keyup', (e) => {
 window.addEventListener('blur', () => keys.clear());
 
 // UI Bindings
-el('btn-start').addEventListener('click', startNewMission);
+el('btn-start').addEventListener('click', loginAndStart);
+el('pilot-password').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    loginAndStart();
+  }
+});
 el('btn-resume').addEventListener('click', () => {
   paused = false;
   el('pause-overlay').hidden = true;

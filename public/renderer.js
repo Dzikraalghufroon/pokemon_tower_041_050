@@ -100,8 +100,8 @@ export class StationRenderer {
       ctx.fillRect(0, 0, WORLD_W, WORLD_H);
     }
 
-    // 2. Animated Oil Sheen & Void Breach Swirls
-    this.drawEnvironmentEffects(ctx, timeMs);
+    // 2. Animated Oil Sheen, Void Breach Swirls & Wind Suction
+    this.drawEnvironmentEffects(ctx, timeMs, snap);
 
     // 3. Terminals & Iron Gate
     this.drawTerminalsAndGate(ctx, snap, timeMs);
@@ -129,7 +129,7 @@ export class StationRenderer {
     this.drawMinimap(snap);
   }
 
-  drawEnvironmentEffects(ctx, timeMs) {
+  drawEnvironmentEffects(ctx, timeMs, snap) {
     // Oil shimmer
     for (const { c, r } of this.oilTiles) {
       const pulse = 0.14 + 0.08 * Math.sin(timeMs / 420 + c + r);
@@ -157,6 +157,57 @@ export class StationRenderer {
       ctx.beginPath();
       ctx.arc(x, y, TILE_PX * 0.32, ang, ang + Math.PI * 1.15);
       ctx.stroke();
+    }
+
+    // Void wind suction zones (animated inward streamlines & shrinking rings)
+    if (snap && snap.wind_zones) {
+      for (const zone of snap.wind_zones) {
+        const cx = zone.center.x * TILE_PX;
+        const cy = zone.center.y * TILE_PX;
+        const maxR = zone.radius * TILE_PX;
+
+        // Subtle outer danger ring
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.16)';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([6, 6]);
+        ctx.beginPath();
+        ctx.arc(cx, cy, maxR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Two shrinking suction rings
+        for (let k = 0; k < 2; k++) {
+          const p = (timeMs / 1400 + k * 0.5 + zone.id * 0.23) % 1;
+          const r = maxR * (1 - p);
+          const alpha = 0.22 * Math.sin(p * Math.PI);
+          ctx.strokeStyle = `rgba(125, 211, 252, ${alpha.toFixed(3)})`;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(cx, cy, Math.max(4, r), 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        // Inward spiraling wind streaks
+        const count = 14;
+        for (let i = 0; i < count; i++) {
+          const phase = (timeMs / 950 + i / count + zone.id * 0.17) % 1;
+          const r1 = maxR * (1 - phase);
+          const r0 = Math.min(maxR, r1 + 22);
+          const baseAng = (i / count) * Math.PI * 2 + zone.id * 1.1;
+          const twist = phase * 0.55;
+          const a0 = baseAng + twist * 0.7;
+          const a1 = baseAng + twist;
+          const alpha = 0.55 * Math.sin(phase * Math.PI);
+
+          ctx.strokeStyle = `rgba(186, 230, 253, ${alpha.toFixed(3)})`;
+          ctx.lineWidth = 1.8;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(cx + Math.cos(a0) * r0, cy + Math.sin(a0) * r0);
+          ctx.lineTo(cx + Math.cos(a1) * r1, cy + Math.sin(a1) * r1);
+          ctx.stroke();
+        }
+      }
     }
   }
 
@@ -429,6 +480,34 @@ export class StationRenderer {
     const px = p.pos.x * TILE_PX;
     const py = p.pos.y * TILE_PX;
     const ang = Math.atan2(p.facing.y, p.facing.x);
+
+    // Wind drag streaks around player when inside a suction zone
+    if (snap.player_wind) {
+      const wMag = Math.hypot(snap.player_wind.x, snap.player_wind.y);
+      if (wMag > 0.1) {
+        const wAng = Math.atan2(snap.player_wind.y, snap.player_wind.x);
+        const wx = Math.cos(wAng);
+        const wy = Math.sin(wAng);
+        const nx = -wy;
+        const ny = wx;
+        ctx.save();
+        ctx.lineWidth = 1.8;
+        ctx.lineCap = 'round';
+        for (let i = -1; i <= 1; i++) {
+          const phase = (timeMs / 360 + (i + 1) * 0.33) % 1;
+          const offset = i * 9;
+          const startD = -18 + phase * 18;
+          const endD = startD + 16;
+          const alpha = 0.65 * Math.sin(phase * Math.PI);
+          ctx.strokeStyle = `rgba(186, 230, 253, ${alpha.toFixed(3)})`;
+          ctx.beginPath();
+          ctx.moveTo(px + wx * startD + nx * offset, py + wy * startD + ny * offset);
+          ctx.lineTo(px + wx * endD + nx * offset, py + wy * endD + ny * offset);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    }
 
     // Invulnerability blink
     if (p.invuln_timer > 0 && Math.floor(timeMs / 75) % 2 === 0) {
