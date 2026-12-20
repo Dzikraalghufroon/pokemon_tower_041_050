@@ -120,7 +120,8 @@ const message = el('message');
 const interaction = el('interaction');
 const panel = el('lab-dialog');
 const basement = new Basement(el('field'));
-basement.enter(0);
+const startRoom = Math.min(3, Math.max(0, Number(new URLSearchParams(window.location.search).get('room') || 0)));
+basement.enter(startRoom, startRoom === 3);
 
 const directions = {
   ArrowUp: [0, -1], KeyW: [0, -1],
@@ -172,7 +173,7 @@ function renderStatus() {
   el('map-help').textContent = `Gunakan WASD/panah untuk bergerak. Dekati panel di tengah dinding utara, lalu tekan E.${leftText}${exitText}`;
 
   interaction.disabled = !wasmReady || !(atPanel || atExit);
-  interaction.textContent = atPanel ? 'Buka panel (E)' : atExit ? 'Selesai Laboratorium (E)' : 'Interaksi (E)';
+  interaction.textContent = atPanel ? 'Buka panel (E)' : atExit ? 'Naik ke Menara L1 (E)' : 'Interaksi (E)';
 
   const target = atPanel ? 'Panel matriks' : atExit ? 'Tangga selesai' : '–';
   el('debug-status').textContent = `Ruang B${basement.room + 1} · Petak (${x}, ${y}) · Terdekat: ${target}`;
@@ -196,7 +197,7 @@ function interact() {
   if (basement.nearPanel()) {
     openPanel();
   } else if (basement.nearTowerStairs() && labComplete(flags)) {
-    message.textContent = 'Selamat! Seluruh panel Laboratorium Menara B1–B4 berhasil diverifikasi.';
+    window.location.assign('./tower.html');
   }
 }
 

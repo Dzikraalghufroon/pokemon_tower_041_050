@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Menara L1–L3 · Mecha Salvager</title>
+<style>
+:root{
+  --bg:#060a13;
+  --panel:#0e1626;
+  --panel-2:#142038;
+  --border:#263759;
+  --text:#e2e8f0;
+  --muted:#94a3b8;
+  --cyan:#38bdf8;
+  --green:#4ade80;
+  --amber:#facc15;
+  --red:#ef4444;
+  font-family:system-ui,-apple-system,Segoe UI,sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:radial-gradient(circle at top,#111d36,#050811 70%);color:var(--text);min-height:100dvh;display:grid;place-items:center;padding:1rem}
+button,input{font:inherit;color:inherit;background:#0a1120;border:1px solid var(--border);border-radius:.45rem;padding:.5rem .75rem}
+button{cursor:pointer;transition:.15s border-color}
+button:hover:enabled{border-color:var(--cyan)}
+button:disabled{opacity:.45;cursor:default}
+button.primary{background:linear-gradient(135deg,#0284c7,#0ea5e9);border-color:#7dd3fc;color:#fff;font-weight:700}
+main{width:min(100%,860px);display:grid;gap:.8rem}
+section{background:var(--panel);border:1px solid var(--border);border-radius:.8rem;padding:1rem 1.1rem;box-shadow:0 16px 40px #0008}
+.map-head{display:flex;align-items:center;justify-content:space-between;gap:.8rem;margin-bottom:.75rem}
+.map-head small{color:var(--cyan);letter-spacing:.08em;text-transform:uppercase;font-size:.72rem;font-weight:700}
+.map-head h1{font-size:clamp(1.25rem,3vw,1.7rem);margin:.12rem 0 0}
+.map-head output{font:600 .85rem ui-monospace,monospace;color:var(--amber);text-align:right}
+#field{display:block;width:100%;aspect-ratio:3/2;image-rendering:pixelated;border-radius:.45rem;border:1px solid #1e293b;background:#090f1d;outline-offset:4px}
+.row{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center}
+.map-controls{justify-content:space-between;margin-top:.75rem}
+.dpad{display:grid;grid-template-columns:repeat(3,40px);gap:.25rem;touch-action:none}
+.dpad button{padding:.35rem;min-height:38px}
+.dpad button:nth-child(5){grid-column:3}
+#interaction{min-width:11rem}
+#message{color:var(--amber);min-height:1.3em;margin:.6rem 0 0;font-size:.9rem}
+#message:empty{display:none}
+.help{color:var(--muted);font-size:.84rem;margin:.45rem 0 0}
+.meta{font:12px/1.45 ui-monospace,monospace;color:var(--muted);display:flex;flex-wrap:wrap;justify-content:space-between;gap:.5rem}
+.meta a{color:var(--cyan);text-decoration:none}
+.meta a:hover{text-decoration:underline}
+
+#tower-dialog{width:min(94vw,42rem);max-height:90dvh;overflow:auto;padding:clamp(1rem,3vw,1.5rem);background:var(--panel);border:1px solid var(--cyan);color:var(--text);border-radius:.75rem;box-shadow:0 24px 64px #000c}
+#tower-dialog::backdrop{background:rgba(3,7,18,.78);backdrop-filter:blur(4px)}
+#tower-dialog h2{margin:.15rem 0 0}
+#tower-prompt{white-space:pre-wrap;line-height:1.55;color:#cbd5e1}
+#tower-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(12rem,100%),1fr));gap:.55rem .8rem;margin:1rem 0}
+#tower-fields label{display:grid;gap:.25rem;font-size:.85rem;color:var(--muted)}
+#tower-fields input{width:100%}
+#tower-status{color:var(--amber);margin:.75rem 0 0;font-size:.9rem}
+#tower-status:empty{display:none}
+</style>
+</head>
+<body>
+<main>
+  <section aria-label="Menara Vector Valley">
+    <header class="map-head">
+      <div>
+        <small id="map-region">Menara · L1</small>
+        <h1 id="map-title">Altar Ortonormal</h1>
+      </div>
+      <output id="tower-count" aria-label="Lantai selesai">0/3 lantai</output>
+    </header>
+    <canvas id="field" width="240" height="160" tabindex="0" aria-label="Menara. Gunakan WASD atau panah untuk bergerak dan E untuk berinteraksi."></canvas>
+    <div class="row map-controls">
+      <div class="dpad" aria-label="Tombol arah">
+        <button type="button" data-move="-1,-1" aria-label="Kiri atas">↖</button>
+        <button type="button" data-move="0,-1" aria-label="Atas">↑</button>
+        <button type="button" data-move="1,-1" aria-label="Kanan atas">↗</button>
+        <button type="button" data-move="-1,0" aria-label="Kiri">←</button>
+        <button type="button" data-move="1,0" aria-label="Kanan">→</button>
+        <button type="button" data-move="-1,1" aria-label="Kiri bawah">↙</button>
+        <button type="button" data-move="0,1" aria-label="Bawah">↓</button>
+        <button type="button" data-move="1,1" aria-label="Kanan bawah">↘</button>
+      </div>
+      <div class="row">
+        <button type="button" id="strike" hidden>Serang biasa</button>
+        <button type="button" id="interaction" class="primary" disabled>Interaksi (E)</button>
+      </div>
+    </div>
+    <p id="message" role="status"></p>
+    <p class="help" id="map-help">Dekati panel di tengah dinding utara, lalu tekan E. Pintu kiri kembali ke Laboratorium B4.</p>
+  </section>
+  <div class="meta">
+    <span id="debug-status">Memuat modul menara…</span>
+    <span id="sync-status">Sinkronisasi: menunggu</span>
+    <a href="./lab.html?room=3">← Kembali ke Laboratorium B4</a>
+  </div>
+</main>
+
+<dialog id="tower-dialog" aria-labelledby="tower-title">
+  <header class="map-head">
+    <div>
+      <small id="tower-level"></small>
+      <h2 id="tower-title"></h2>
+    </div>
+    <button type="button" id="tower-close" aria-label="Tutup panel">Tutup</button>
+  </header>
+  <p id="tower-prompt"></p>
+  <form id="tower-form">
+    <div id="tower-fields"></div>
+    <div class="row">
+      <button class="primary" id="tower-submit">Periksa jawaban</button>
+      <button type="button" id="tower-retry" hidden>Coba simpan lagi</button>
+    </div>
+  </form>
+  <p id="tower-status" role="status"></p>
+</dialog>
+
+<script type="module">
+import initWasm, { tower_problem, tower_check, tower_beam } from './pkg/game_wasm.js';
+import { Tower, floors } from './tower.js';
+
+const el = (id) => document.getElementById(id);
+const message = el('message');
+const interaction = el('interaction');
+const strike = el('strike');
+const panel = el('tower-dialog');
+const tower = new Tower(el('field'));
+tower.enter(0);
+
+const directions = {
+  ArrowUp: [0, -1], KeyW: [0, -1],
+  ArrowLeft: [-1, 0], KeyA: [-1, 0],
+  ArrowDown: [0, 1], KeyS: [0, 1],
+  ArrowRight: [1, 0], KeyD: [1, 0],
+};
+
+let flags = {
+  subspace_verified: false,
+  ortho_gate_unlocked: false,
+  mirror_puzzle_solved: false,
+  tower_boss_defeated: false,
+};
+let wasmReady = false;
+let serverOnline = false;
+let towerPending = null;
+let towerSaving = false;
+
+function refreshBeam() {
+  if (!wasmReady || !flags.mirror_puzzle_solved) return;
+  try {
+    tower.beam = JSON.parse(tower_beam());
+  } catch {
+    tower.beam = null;
+  }
+}
+
+async function api(path, body) {
+  const res = await fetch(path, body ? {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  } : { cache: 'no-store' });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw Object.assign(new Error(data.error || `HTTP ${res.status}`), { status: res.status });
+  }
+  return res.json();
+}
+
+function renderStatus() {
+  const f = floors[tower.floor];
+  const done = f.done(flags);
+  const atPanel = tower.nearPanel();
+  const { x, y } = tower.state();
+
+  el('map-region').textContent = `Menara · L${tower.floor + 1}`;
+  el('map-title').textContent = f.name;
+  el('tower-count').textContent = `${floors.filter((item) => item.done(flags)).length}/3 lantai`;
+
+  const leftText = tower.floor === 0
+    ? 'Pintu kiri kembali ke Laboratorium B4.'
+    : 'Pintu kiri turun ke lantai sebelumnya.';
+  const rightText = tower.floor < 2
+    ? (done ? ' Pintu kanan terbuka menuju lantai berikutnya.' : ' Pintu kanan terkunci.')
+    : (done ? ' Guardian telah dikalahkan! Puncak Menara selesai.' : ' Kalahkan Guardian lewat panel eigen.');
+  el('map-help').textContent = `Gunakan WASD/panah untuk bergerak. Dekati panel di tengah dinding utara, lalu tekan E. ${leftText}${rightText}`;
+
+  strike.hidden = !(tower.floor === 2 && !flags.tower_boss_defeated);
+  interaction.disabled = !wasmReady || !atPanel;
+  interaction.textContent = atPanel ? (tower.floor === 2 ? 'Atur serangan eigen (E)' : 'Buka panel (E)') : 'Interaksi (E)';
+
+  el('debug-status').textContent = `Lantai L${tower.floor + 1} · Petak (${x}, ${y}) · Terdekat: ${atPanel ? 'Panel menara' : '–'}`;
+}
+
+function move(dx, dy) {
+  if (!wasmReady || panel.open) return;
+  const transition = tower.move(dx, dy, flags);
+  if (transition === 'outside') {
+    window.location.assign('./lab.html?room=3');
+    return;
+  }
+  message.textContent = transition === 'locked'
+    ? 'Pintu terkunci. Selesaikan panel lantai ini terlebih dahulu.'
+    : '';
+  renderStatus();
+}
+
+function interact() {
+  if (!wasmReady || panel.open) return;
+  if (tower.nearPanel()) openPanel();
+}
+
+function panelButtons() {
+  for (const input of el('tower-fields').querySelectorAll('input')) input.disabled = Boolean(towerPending);
+  el('tower-submit').hidden = Boolean(towerPending);
+  el('tower-retry').hidden = !towerPending;
+  el('tower-retry').disabled = towerSaving;
+  el('tower-close').disabled = towerSaving;
+}
+
+const pendingKey = (floor) => `mecha_salvager.tower.${floor}`;
+
+function openPanel() {
+  const f = floors[tower.floor];
+  const id = tower.floor + 1;
+  try {
+    const problem = JSON.parse(tower_problem(id));
+    towerPending = JSON.parse(sessionStorage.getItem(pendingKey(id)) || 'null');
+    const previous = towerPending ? JSON.parse(towerPending.submitted_result) : [];
+    el('tower-title').textContent = f.name;
+    el('tower-level').textContent = `Panel L${id} · ${f.done(flags) ? 'Terverifikasi' : 'Belum terverifikasi'}`;
+    el('tower-prompt').textContent = problem.prompt;
+    el('tower-fields').replaceChildren(...problem.fields.map(({ label }, i) => {
+      const row = document.createElement('label');
+      const input = document.createElement('input');
+      row.textContent = label;
+      input.required = true;
+      input.maxLength = 100;
+      input.autocomplete = 'off';
+      input.value = previous[i] || '';
+      row.append(input);
+      return row;
+    }));
+    el('tower-status').textContent = towerPending ? 'Percobaan belum dikonfirmasi server. Klik Coba simpan lagi.' : '';
+    panelButtons();
+    held.clear();
+    panel.showModal();
+  } catch (err) {
+    message.textContent = `Panel gagal dimuat: ${err.message}`;
+  }
+}
+
+async function saveTower() {
+  if (!towerPending || towerSaving) return;
+  const body = towerPending;
+  const f = floors[body.floor - 1];
+
+  if (!serverOnline) {
+    if (body.is_correct) {
+      if (body.floor === 1) { flags.subspace_verified = true; flags.ortho_gate_unlocked = true; }
+      else if (body.floor === 2) flags.mirror_puzzle_solved = true;
+      else if (body.floor === 3) { flags.tower_boss_defeated = true; tower.stageVictory(); }
+      refreshBeam();
+    }
+    sessionStorage.removeItem(pendingKey(body.floor));
+    towerPending = null;
+    el('tower-level').textContent = `Panel L${body.floor} · ${f.done(flags) ? 'Terverifikasi' : 'Belum terverifikasi'}`;
+    el('tower-status').textContent = body.is_correct
+      ? (body.floor === 3 ? 'Guardian berhasil dikalahkan! Puncak Menara terbuka.' : 'Jawaban tepat! Pintu kanan terbuka.')
+      : 'Jawaban belum tepat. Periksa hasil dan coba lagi.';
+    panelButtons();
+    renderStatus();
+    return;
+  }
+
+  towerSaving = true;
+  panelButtons();
+  el('tower-status').textContent = 'Menyimpan percobaan ke server…';
+  try {
+    const before = flags.tower_boss_defeated;
+    flags = await api('/api/tower', body);
+    if (!before && flags.tower_boss_defeated) tower.stageVictory();
+    refreshBeam();
+    sessionStorage.removeItem(pendingKey(body.floor));
+    towerPending = null;
+    el('tower-level').textContent = `Panel L${body.floor} · ${f.done(flags) ? 'Terverifikasi' : 'Belum terverifikasi'}`;
+    el('tower-status').textContent = body.is_correct
+      ? (body.floor === 3 ? 'Guardian berhasil dikalahkan! Puncak Menara terbuka.' : 'Jawaban tepat! Pintu kanan terbuka.')
+      : 'Jawaban belum tepat. Percobaan tersimpan. Periksa hasil dan coba lagi.';
+    renderStatus();
+  } catch (err) {
+    el('tower-status').textContent = `Percobaan belum tersimpan: ${err.message}`;
+  } finally {
+    towerSaving = false;
+    panelButtons();
+  }
+}
+
+el('tower-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  if (towerPending || towerSaving) return;
+  try {
+    const floor = tower.floor + 1;
+    const submitted_result = JSON.stringify(Array.from(el('tower-fields').querySelectorAll('input'), (input) => input.value.trim()));
+    const is_correct = tower_check(floor, submitted_result);
+    const attempt_id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => n.toString(16).padStart(2, '0')).join('');
+    towerPending = { floor, submitted_result, is_correct, attempt_id };
+    if (serverOnline) sessionStorage.setItem(pendingKey(floor), JSON.stringify(towerPending));
+    void saveTower();
+  } catch (err) {
+    el('tower-status').textContent = err instanceof WebAssembly.RuntimeError
+      ? 'Fungsi matematika menara di game_wasm/src/tower.rs belum dilengkapi. Lengkapi dulu untuk memverifikasi jawaban.'
+      : `Pemeriksaan gagal: ${err.message}`;
+  }
+});
+
+strike.addEventListener('click', () => {
+  tower.tryOrdinaryAttack();
+  message.textContent = 'Serangan biasa dipantulkan perisai Guardian. Gunakan panel nilai eigen.';
+});
+el('tower-retry').addEventListener('click', saveTower);
+el('tower-close').addEventListener('click', () => panel.close());
+panel.addEventListener('cancel', (e) => { if (towerSaving) e.preventDefault(); });
+panel.addEventListener('close', () => {
+  el('field').focus();
+  tower.playVictory();
+});
+interaction.addEventListener('click', interact);
+
+const held = new Set();
+window.addEventListener('keyup', (e) => held.delete(e.code));
+window.addEventListener('blur', () => held.clear());
+window.addEventListener('keydown', (e) => {
+  if (!wasmReady || panel.open || e.altKey || e.ctrlKey || e.metaKey || e.target.closest('input,select,textarea')) return;
+  const dir = directions[e.code];
+  if (dir) {
+    e.preventDefault();
+    held.add(e.code);
+    const vectors = Array.from(held, (k) => directions[k]);
+    move(Math.sign(vectors.reduce((n, v) => n + v[0], 0)), Math.sign(vectors.reduce((n, v) => n + v[1], 0)));
+  } else if ((e.code === 'KeyE' || e.key?.toLowerCase() === 'e') && !e.repeat) {
+    e.preventDefault();
+    interact();
+  }
+});
+
+for (const btn of document.querySelectorAll('[data-move]')) {
+  const [dx, dy] = btn.dataset.move.split(',').map(Number);
+  btn.addEventListener('click', () => move(dx, dy));
+}
+
+function frame(time) {
+  tower.draw(time, flags);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+await initWasm();
+wasmReady = true;
+try {
+  flags = await api('/api/tower');
+  serverOnline = true;
+  refreshBeam();
+  el('sync-status').textContent = 'Sinkronisasi: SQLite Server';
+} catch (err) {
+  serverOnline = false;
+  el('sync-status').textContent = err.status === 401
+    ? 'Sinkronisasi: Lokal (belum login)'
+    : 'Sinkronisasi: Lokal Browser';
+}
+renderStatus();
+el('field').focus();
+</script>
+</body>
+</html>

@@ -6,8 +6,11 @@ pub mod linalg;
 pub mod map;
 pub mod markov;
 pub mod matrix_lab;
+pub mod tower;
+pub mod tower_api;
 
 pub use lab_api::{lab_check, lab_problem};
+pub use tower_api::{tower_beam, tower_check, tower_problem};
 
 use engine::MechaEngine;
 use wasm_bindgen::prelude::*;
