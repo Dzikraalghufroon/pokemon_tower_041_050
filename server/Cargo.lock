@@ -255,6 +255,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "game_wasm"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "generic-array"
 version = "0.14.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -682,9 +691,11 @@ version = "0.1.0"
 dependencies = [
  "argon2",
  "axum",
+ "game_wasm",
  "rand_core",
  "rusqlite",
  "serde",
+ "serde_json",
  "tokio",
  "tower-http",
 ]

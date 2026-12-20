@@ -22,6 +22,8 @@ use std::{
 use tokio::sync::Semaphore;
 use tower_http::services::ServeDir;
 
+mod lab;
+
 const SESSION_COOKIE: &str = "vector_valley_session_sprint03_student";
 const SESSION_TTL: Duration = Duration::from_secs(8 * 60 * 60);
 
@@ -156,6 +158,10 @@ fn migrate_schema(conn: &mut Connection) -> rusqlite::Result<()> {
             "04_mecha_salvager.sql",
             include_str!("../../migrations/04_mecha_salvager.sql"),
         ),
+        (
+            "05_basement_matrix_lab.sql",
+            include_str!("../../migrations/05_basement_matrix_lab.sql"),
+        ),
     ] {
         let applied = tx.query_row(
             "SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE name = ?1)",
@@ -193,6 +199,7 @@ async fn main() {
         .route("/api/battle-logs", get(battle_logs))
         .route("/api/mecha/save", post(save_mecha_run))
         .route("/api/mecha/leaderboard", get(mecha_leaderboard))
+        .route("/api/lab", post(lab::lab_attempt).get(lab::lab_state))
         .fallback_service(ServeDir::new(&public_dir))
         .with_state(Arc::new(AppState {
             db: Mutex::new(conn),
