@@ -93,8 +93,32 @@ fn rref(matrix: &Matrix) -> (Matrix, Vec<usize>) {
     (m, pivots)
 }
 
-pub fn solve_spl_non_homogen(_a: &Matrix, _b: &[f64]) -> NonHomogenSolution {
-    todo!("Bedakan solusi unik, tak hingga, dan sistem tidak konsisten.")
+pub fn solve_spl_non_homogen(a: &Matrix, b: &[f64]) -> NonHomogenSolution {
+    if b.len() != a.rows {
+        return NonHomogenSolution::Inconsistent;
+    }
+    let mut data = Vec::with_capacity(a.rows * (a.cols + 1));
+    for r in 0..a.rows {
+        for c in 0..a.cols {
+            data.push(a.get(r, c));
+        }
+        data.push(b[r]);
+    }
+    let (reduced, pivots) = rref(&Matrix::new(a.rows, a.cols + 1, data));
+    for r in 0..reduced.rows {
+        let zero_row = (0..a.cols).all(|c| reduced.get(r, c).abs() <= EPS);
+        if zero_row && reduced.get(r, a.cols).abs() > EPS {
+            return NonHomogenSolution::Inconsistent;
+        }
+    }
+    if pivots.len() < a.cols {
+        return NonHomogenSolution::Infinite;
+    }
+    let mut x = vec![0.0; a.cols];
+    for (i, &col) in pivots.iter().enumerate() {
+        x[col] = reduced.get(i, a.cols);
+    }
+    NonHomogenSolution::Unique(x)
 }
 pub fn solve_spl_homogen(_a: &Matrix) -> HomogenSolution {
     todo!("Jika ada variabel bebas, kembalikan satu vektor kernel bukan nol.")
