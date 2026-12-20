@@ -274,6 +274,20 @@ function handleEvents(snap) {
       renderer.addPopup(snap.player.pos.x, snap.player.pos.y - 0.8, 'BUTUH 2 CIPHER!', '#facc15');
     } else if (ev === 'victory') {
       sfx.victory();
+      if (!victorySaved) {
+        victorySaved = true;
+        const pilot = (el('pilot-name').value || 'Mecha-01').trim();
+        persistRun({
+          pilot,
+          elapsed_time: Number(snap.elapsed_time.toFixed(2)),
+          damage_taken: snap.damage_taken,
+          hack_attempts: snap.hack_attempts,
+        }).then(refreshLeaderboardUI);
+      }
+    } else if (ev === 'portal_open') {
+      renderer.addPopup(snap.boss.pos.x, snap.boss.pos.y - 1.1, 'PORTAL LAB B1 TERBUKA!', '#c084fc');
+    } else if (ev === 'enter_lab_portal') {
+      window.location.assign('./lab.html');
     }
   }
 }
@@ -303,7 +317,7 @@ function updateHud(snap) {
   } else if (snap.boss.alive) {
     objective = `Masuki Boss Arena (Timur) & kalahkan Xenomech (${snap.boss.hp}/${snap.boss.max_hp} HP)`;
   } else {
-    objective = 'Misi Selesai!';
+    objective = 'Dekati portal di tempat monster jatuh & tekan [E] untuk masuk Laboratorium B1';
   }
   el('objective-text').textContent = objective;
 

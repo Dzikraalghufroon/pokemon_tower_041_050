@@ -701,10 +701,10 @@ impl MechaEngine {
                 self.events.push("hit_boss".into());
                 if self.boss.hp == 0 {
                     self.boss.alive = false;
-                    self.phase = GamePhase::Victory;
                     self.status_message =
-                        "Monster utama berhasil dikalahkan! Stasiun luar angkasa selamat!".into();
+                        "Monster utama berhasil dikalahkan! Portal menuju Laboratorium B1 muncul di tempat monster jatuh. Dekati portal lalu tekan [E]!".into();
                     self.events.push("victory".into());
+                    self.events.push("portal_open".into());
                 } else {
                     self.status_message = format!(
                         "Serangan melee mengenai monster! (HP Monster: {}/{})",
@@ -747,6 +747,13 @@ impl MechaEngine {
             } else {
                 self.events.push("open_hacking".into());
             }
+            return;
+        }
+
+        // 3. Cek interaksi Portal menuju Laboratorium B1 setelah boss dikalahkan
+        if !self.boss.alive && self.player.pos.distance(self.boss.pos) <= 2.2 {
+            self.status_message = "Memasuki portal menuju Laboratorium B1...".into();
+            self.events.push("enter_lab_portal".into());
         }
     }
 
@@ -830,6 +837,12 @@ impl MechaEngine {
             return Some(NearbyPrompt {
                 kind: "terminal".into(),
                 label: "[E] Retas Komputer Utama (Basis & Span)".into(),
+            });
+        }
+        if !self.boss.alive && self.player.pos.distance(self.boss.pos) <= 2.2 {
+            return Some(NearbyPrompt {
+                kind: "portal".into(),
+                label: "[E] Masuk Portal ke Laboratorium B1".into(),
             });
         }
         None

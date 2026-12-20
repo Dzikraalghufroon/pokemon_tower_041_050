@@ -112,9 +112,11 @@ export class StationRenderer {
     // 5. Static Lasers & Patrol Drones
     this.drawLasersAndDrones(ctx, snap, timeMs);
 
-    // 6. Boss Monster & Telegraphs
+    // 6. Boss Monster & Telegraphs (atau Portal menuju Laboratorium B1 setelah dikalahkan)
     if (snap.boss.alive) {
       this.drawBoss(ctx, snap, timeMs);
+    } else {
+      this.drawLabPortal(ctx, snap, timeMs);
     }
 
     // 7. Player Mecha & Melee Slash Arc
@@ -473,6 +475,68 @@ export class StationRenderer {
     ctx.font = 'bold 10px ui-monospace, monospace';
     ctx.textAlign = 'center';
     ctx.fillText(`XENOMECH (${b.hp}/${b.max_hp})`, bx, by - 41);
+  }
+
+  drawLabPortal(ctx, snap, timeMs) {
+    const px = snap.boss.pos.x * TILE_PX;
+    const py = snap.boss.pos.y * TILE_PX;
+    const pulse = 1 + 0.08 * Math.sin(timeMs / 160);
+    const spin = timeMs / 520;
+
+    ctx.save();
+    ctx.translate(px, py);
+
+    // Outer ambient glow
+    const grad = ctx.createRadialGradient(0, 0, 4, 0, 0, 44 * pulse);
+    grad.addColorStop(0, 'rgba(56, 189, 248, 0.92)');
+    grad.addColorStop(0.45, 'rgba(168, 85, 247, 0.55)');
+    grad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(0, 0, 44 * pulse, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Rotating energy ring
+    ctx.save();
+    ctx.rotate(spin);
+    ctx.strokeStyle = '#7dd3fc';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([12, 8]);
+    ctx.beginPath();
+    ctx.arc(0, 0, 26 * pulse, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    // Inner counter-rotating ring
+    ctx.save();
+    ctx.rotate(-spin * 1.4);
+    ctx.strokeStyle = '#c084fc';
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([8, 6]);
+    ctx.beginPath();
+    ctx.arc(0, 0, 17, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    // Portal core
+    ctx.fillStyle = '#0c4a6e';
+    ctx.beginPath();
+    ctx.arc(0, 0, 13, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#e0f2fe';
+    ctx.globalAlpha = 0.7 + 0.3 * Math.sin(timeMs / 130);
+    ctx.beginPath();
+    ctx.arc(0, 0, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+
+    ctx.restore();
+
+    // Label
+    ctx.fillStyle = '#bae6fd';
+    ctx.font = 'bold 10px ui-monospace, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('PORTAL LAB B1 [E]', px, py - 38);
   }
 
   drawPlayer(ctx, snap, timeMs) {

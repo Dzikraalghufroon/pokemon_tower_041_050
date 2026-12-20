@@ -1,9 +1,13 @@
 pub mod basis;
 pub mod engine;
 pub mod entities;
+pub mod lab_api;
 pub mod linalg;
 pub mod map;
 pub mod markov;
+pub mod matrix_lab;
+
+pub use lab_api::{lab_check, lab_problem};
 
 use engine::MechaEngine;
 use wasm_bindgen::prelude::*;
