@@ -120,8 +120,20 @@ pub fn solve_spl_non_homogen(a: &Matrix, b: &[f64]) -> NonHomogenSolution {
     }
     NonHomogenSolution::Unique(x)
 }
-pub fn solve_spl_homogen(_a: &Matrix) -> HomogenSolution {
-    todo!("Jika ada variabel bebas, kembalikan satu vektor kernel bukan nol.")
+pub fn solve_spl_homogen(a: &Matrix) -> HomogenSolution {
+    let (reduced, pivots) = rref(a);
+    if pivots.len() == a.cols {
+        return HomogenSolution::TrivialOnly;
+    }
+    let free = (0..a.cols)
+        .find(|c| !pivots.contains(c))
+        .expect("free column exists when rank < cols");
+    let mut v = vec![0.0; a.cols];
+    v[free] = 1.0;
+    for (i, &col) in pivots.iter().enumerate() {
+        v[col] = -reduced.get(i, free);
+    }
+    HomogenSolution::NonTrivial(v)
 }
 pub fn cross_product_3d(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
     [
