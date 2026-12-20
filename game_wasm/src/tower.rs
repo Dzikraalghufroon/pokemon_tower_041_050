@@ -49,8 +49,31 @@ pub fn is_subspace_under_samples(
 /// Tanda tiap vektor basis bebas.
 /// Kembalikan `None` jika ada residual yang normanya <= EPS atau ada masukan
 /// yang tidak berhingga.
-pub fn gram_schmidt_3d(_v1: Vec3, _v2: Vec3, _v3: Vec3) -> Option<[Vec3; 3]> {
-    todo!("Kurangi proyeksi pada basis yang sudah ortonormal, lalu normalisasi tiap vektor.")
+pub fn gram_schmidt_3d(v1: Vec3, v2: Vec3, v3: Vec3) -> Option<[Vec3; 3]> {
+    let inputs = [v1, v2, v3];
+    if inputs.iter().flatten().any(|x| !x.is_finite()) {
+        return None;
+    }
+    let dot = |a: Vec3, b: Vec3| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let mut basis: [Vec3; 3] = [[0.0; 3]; 3];
+    for (i, &v) in inputs.iter().enumerate() {
+        let mut w = v;
+        for &e in &basis[..i] {
+            let proj = dot(w, e);
+            for k in 0..3 {
+                w[k] -= proj * e[k];
+            }
+        }
+        let norm = dot(w, w).sqrt();
+        if norm <= EPS {
+            return None;
+        }
+        for k in 0..3 {
+            w[k] /= norm;
+        }
+        basis[i] = w;
+    }
+    Some(basis)
 }
 
 /// PROGRAM 11 (Minggu 13): Transformasi linear pada vektor, T(v) = A v.
