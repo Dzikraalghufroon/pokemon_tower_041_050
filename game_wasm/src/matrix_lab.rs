@@ -44,8 +44,53 @@ impl Matrix {
         todo!("Gunakan eliminasi Gauss-Jordan. Periksa singularitas.")
     }
     pub fn rank_and_nullity(&self) -> (usize, usize) {
-        todo!("Tentukan rank dan dimensi kernel.")
+        let rank = rref(self).1.len();
+        (rank, self.cols - rank)
     }
+}
+
+fn rref(matrix: &Matrix) -> (Matrix, Vec<usize>) {
+    let mut m = matrix.clone();
+    let mut pivots = Vec::new();
+    let mut row = 0;
+    for col in 0..m.cols {
+        if row >= m.rows {
+            break;
+        }
+        let mut best = row;
+        for r in row + 1..m.rows {
+            if m.get(r, col).abs() > m.get(best, col).abs() {
+                best = r;
+            }
+        }
+        if m.get(best, col).abs() <= EPS {
+            continue;
+        }
+        if best != row {
+            for c in 0..m.cols {
+                let tmp = m.get(row, c);
+                m.set(row, c, m.get(best, c));
+                m.set(best, c, tmp);
+            }
+        }
+        let pivot = m.get(row, col);
+        for c in 0..m.cols {
+            m.set(row, c, m.get(row, c) / pivot);
+        }
+        for r in 0..m.rows {
+            if r != row {
+                let factor = m.get(r, col);
+                if factor.abs() > EPS {
+                    for c in 0..m.cols {
+                        m.set(r, c, m.get(r, c) - factor * m.get(row, c));
+                    }
+                }
+            }
+        }
+        pivots.push(col);
+        row += 1;
+    }
+    (m, pivots)
 }
 
 pub fn solve_spl_non_homogen(_a: &Matrix, _b: &[f64]) -> NonHomogenSolution {
