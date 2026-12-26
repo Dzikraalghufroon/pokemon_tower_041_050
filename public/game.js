@@ -18,6 +18,9 @@ let pendingAttack = false;
 let pendingInteract = false;
 let victorySaved = false;
 let authToken = null;
+let serverConnected = false;
+let currentSeed = 0;
+let enteringPortal = false;
 
 const keys = new Set();
 const touchMove = { x: 0, y: 0, sprint: false };
@@ -86,6 +89,59 @@ function escapeHtml(str) {
   return String(str).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
+async function fetchServerProgress() {
+  try {
+    const res = await fetch('/api/mecha/progress', { cache: 'no-store' });
+    if (res.ok) return await res.json();
+  } catch {
+    // Offline/static mode
+  }
+  return null;
+}
+
+function buildProgressPayload(snap) {
+  return {
+    seed: currentSeed,
+    collected_ciphers: snap.ciphers.filter((c) => c.collected).map((c) => c.id),
+    gate_open: Boolean(snap.gate_open),
+    boss_defeated: !snap.boss.alive,
+    boss_hp: snap.boss.alive ? Math.max(0, Math.round(snap.boss.hp)) : 0,
+    checkpoint: snap.player.checkpoint === 'boss_gate' ? 'boss_gate' : 'starting_base',
+    elapsed_time: Number(snap.elapsed_time.toFixed(2)),
+    damage_taken: Math.max(0, Math.round(snap.damage_taken)),
+    hack_attempts: Math.max(0, Math.round(snap.hack_attempts)),
+    player_x: Number(snap.player.pos.x.toFixed(2)),
+    player_y: Number(snap.player.pos.y.toFixed(2)),
+  };
+}
+
+async function saveServerProgress(snap, keepalive = false) {
+  if (!serverConnected || !snap) return;
+  try {
+    await fetch('/api/mecha/progress', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(buildProgressPayload(snap)),
+      keepalive,
+    });
+  } catch {
+    // Offline/static mode
+  }
+}
+
+async function resetServerProgress(seed) {
+  if (!serverConnected) return;
+  try {
+    await fetch('/api/mecha/progress/reset', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ seed }),
+    });
+  } catch {
+    // Offline/static mode
+  }
+}
+
 async function loginAndStart() {
   const username = (el('pilot-name').value || '').trim();
   const password = el('pilot-password').value || '';
@@ -99,6 +155,7 @@ async function loginAndStart() {
 
   statusEl.textContent = 'Memeriksa akun...';
   statusEl.style.color = 'var(--muted)';
+  serverConnected = false;
 
   try {
     const res = await fetch('/api/login', {
@@ -113,28 +170,42 @@ async function loginAndStart() {
       return;
     }
     authToken = data.token || null;
+    serverConnected = true;
     statusEl.textContent = '';
   } catch {
     // Offline/static server mode: lanjutkan dengan penyimpanan lokal
     statusEl.textContent = '';
   }
 
-  startNewMission();
+  const saved = serverConnected ? await fetchServerProgress() : null;
+  const hasSaved =
+    saved &&
+    (saved.seed > 0 ||
+      (Array.isArray(saved.collected_ciphers) && saved.collected_ciphers.length > 0) ||
+      saved.gate_open ||
+      saved.boss_defeated);
+
+  startMission(hasSaved ? saved : null);
 }
 
-function startNewMission() {
-  const seed = Math.floor(Math.random() * 100000) + 1;
+function startMission(saved = null) {
+  const seed = saved && saved.seed > 0 ? saved.seed : Math.floor(Math.random() * 100000) + 1;
+  currentSeed = seed;
   if (!engine) {
     engine = new MechaGame(seed);
   } else {
     engine.reset(seed);
+  }
+  if (saved) {
+    engine.apply_progress(JSON.stringify(saved));
   }
   renderer.setMapAscii(JSON.parse(engine.get_map_ascii()));
   lastSnap = JSON.parse(engine.snapshot());
   inMenu = false;
   paused = false;
   hackingOpen = false;
-  victorySaved = false;
+  enteringPortal = false;
+  victorySaved = Boolean(saved && saved.boss_defeated);
   pendingAttack = false;
   pendingInteract = false;
 
@@ -146,6 +217,29 @@ function startNewMission() {
   el('game-shell').hidden = false;
   updateHud(lastSnap);
   canvas.focus();
+
+  if (!saved && serverConnected) {
+    saveServerProgress(lastSnap);
+  }
+}
+
+async function startNewMission() {
+  const seed = Math.floor(Math.random() * 100000) + 1;
+  currentSeed = seed;
+  await resetServerProgress(seed);
+  startMission({
+    seed,
+    collected_ciphers: [],
+    gate_open: false,
+    boss_defeated: false,
+    boss_hp: 160,
+    checkpoint: 'starting_base',
+    elapsed_time: 0,
+    damage_taken: 0,
+    hack_attempts: 0,
+    player_x: null,
+    player_y: null,
+  });
 }
 
 function openHackingModal(snap) {
@@ -221,6 +315,7 @@ function submitHacking() {
   if (res.valid) {
     sfx.hackSuccess();
     sfx.gateOpen();
+    saveServerProgress(lastSnap);
     renderer.addPopup(lastSnap.player.pos.x, lastSnap.player.pos.y - 0.8, 'GERBANG TERBUKA!', '#4ade80');
     el('hack-feedback').textContent = res.message;
     el('hack-feedback').className = 'feedback ok';
@@ -238,12 +333,14 @@ function submitHacking() {
 }
 
 function handleEvents(snap) {
+  let shouldSave = false;
   for (const ev of snap.events || []) {
     if (ev === 'slash') sfx.slash();
     else if (ev === 'hit_boss') {
       sfx.hitBoss();
       renderer.triggerShake(6);
       renderer.addPopup(snap.boss.pos.x, snap.boss.pos.y - 0.9, '-20', '#38bdf8');
+      shouldSave = true;
     } else if (ev === 'laser_hit') {
       sfx.laserHit();
       renderer.triggerShake(10);
@@ -259,11 +356,13 @@ function handleEvents(snap) {
     } else if (ev === 'pickup') {
       sfx.pickup();
       renderer.addPopup(snap.player.pos.x, snap.player.pos.y - 0.8, '+CIPHER', '#22d3ee');
+      shouldSave = true;
     } else if (ev === 'energy_regen') {
       renderer.addPopup(snap.player.pos.x, snap.player.pos.y - 0.8, '+2 EN', '#facc15');
     } else if (ev === 'checkpoint') {
       sfx.checkpoint();
       renderer.addPopup(snap.player.pos.x, snap.player.pos.y - 0.9, 'CHECKPOINT BOSS GATE!', '#4ade80');
+      shouldSave = true;
     } else if (ev === 'void_fall' || ev === 'die') {
       sfx.die();
       renderer.triggerShake(14);
@@ -274,6 +373,7 @@ function handleEvents(snap) {
       renderer.addPopup(snap.player.pos.x, snap.player.pos.y - 0.8, 'BUTUH 2 CIPHER!', '#facc15');
     } else if (ev === 'victory') {
       sfx.victory();
+      shouldSave = true;
       if (!victorySaved) {
         victorySaved = true;
         const pilot = (el('pilot-name').value || 'Mecha-01').trim();
@@ -286,9 +386,18 @@ function handleEvents(snap) {
       }
     } else if (ev === 'portal_open') {
       renderer.addPopup(snap.boss.pos.x, snap.boss.pos.y - 1.1, 'PORTAL LAB B1 TERBUKA!', '#c084fc');
+      shouldSave = true;
     } else if (ev === 'enter_lab_portal') {
-      window.location.assign('./lab.html');
+      if (!enteringPortal) {
+        enteringPortal = true;
+        saveServerProgress(snap, true).finally(() => {
+          window.location.assign('./lab.html');
+        });
+      }
     }
+  }
+  if (shouldSave) {
+    saveServerProgress(snap);
   }
 }
 
@@ -426,6 +535,11 @@ window.addEventListener('keyup', (e) => {
 });
 
 window.addEventListener('blur', () => keys.clear());
+window.addEventListener('pagehide', () => {
+  if (!inMenu && lastSnap && lastSnap.phase === 'playing') {
+    saveServerProgress(lastSnap, true);
+  }
+});
 
 // UI Bindings
 el('btn-start').addEventListener('click', loginAndStart);
@@ -444,10 +558,12 @@ el('btn-pause').addEventListener('click', () => {
   if (lastSnap?.phase === 'playing' && !hackingOpen) {
     paused = !paused;
     el('pause-overlay').hidden = !paused;
+    if (paused) saveServerProgress(lastSnap);
   }
 });
 el('btn-restart-pause').addEventListener('click', startNewMission);
 el('btn-menu-pause').addEventListener('click', () => {
+  if (lastSnap && lastSnap.phase === 'playing') saveServerProgress(lastSnap);
   inMenu = true;
   paused = false;
   el('pause-overlay').hidden = true;
@@ -458,6 +574,7 @@ el('btn-menu-pause').addEventListener('click', () => {
 el('btn-respawn').addEventListener('click', () => {
   if (!engine) return;
   lastSnap = JSON.parse(engine.respawn());
+  saveServerProgress(lastSnap);
   updateHud(lastSnap);
   canvas.focus();
 });
