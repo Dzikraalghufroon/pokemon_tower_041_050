@@ -10,7 +10,7 @@ use crate::map::{
 use crate::markov::{
     advance, sample, ALERT_BIAS_TRANSITION, DRONE_TRANSITION, DroneState,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 pub const PLAYER_RADIUS: f32 = 0.30;
 pub const WALK_SPEED: f32 = 4.4;
@@ -49,6 +49,20 @@ pub struct WindZone {
     pub center: Vec2,
     pub radius: f32,
     pub strength: f32,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct SavedProgress {
+    pub collected_ciphers: Vec<usize>,
+    pub gate_open: bool,
+    pub boss_defeated: bool,
+    pub boss_hp: i32,
+    pub checkpoint: String,
+    pub elapsed_time: f32,
+    pub damage_taken: i32,
+    pub hack_attempts: u32,
+    pub player_x: Option<f32>,
+    pub player_y: Option<f32>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -791,6 +805,65 @@ impl MechaEngine {
             self.events.push("hack_fail".into());
         }
         check
+    }
+
+    pub fn apply_saved_progress(&mut self, saved: SavedProgress) {
+        for id in saved.collected_ciphers {
+            if let Some(item) = self.ciphers.iter_mut().find(|c| c.id == id) {
+                item.collected = true;
+            }
+        }
+        self.map.gate_open = saved.gate_open || saved.boss_defeated;
+        self.boss.alive = !saved.boss_defeated;
+        self.boss.hp = if saved.boss_defeated {
+            0
+        } else {
+            saved.boss_hp.clamp(1, self.boss.max_hp)
+        };
+        self.player.checkpoint = if saved.checkpoint == "boss_gate" || saved.boss_defeated {
+            Checkpoint::BossGate
+        } else {
+            Checkpoint::StartingBase
+        };
+        if saved.elapsed_time.is_finite() && saved.elapsed_time >= 0.0 {
+            self.elapsed_time = saved.elapsed_time;
+        }
+        if saved.damage_taken >= 0 {
+            self.damage_taken = saved.damage_taken;
+        }
+        self.hack_attempts = saved.hack_attempts;
+
+        if let (Some(x), Some(y)) = (saved.player_x, saved.player_y) {
+            let pos = Vec2::new(x, y);
+            let tile = self.map.tile_at_pos(pos);
+            let walkable = !matches!(tile, TileKind::Wall | TileKind::Void)
+                && !(tile == TileKind::Gate && !self.map.gate_open);
+            if x.is_finite() && y.is_finite() && walkable {
+                self.player.pos = pos;
+            } else {
+                self.player.pos = match self.player.checkpoint {
+                    Checkpoint::StartingBase => STARTING_BASE_POS,
+                    Checkpoint::BossGate => BOSS_GATE_CHECKPOINT_POS,
+                };
+            }
+        } else {
+            self.player.pos = match self.player.checkpoint {
+                Checkpoint::StartingBase => STARTING_BASE_POS,
+                Checkpoint::BossGate => BOSS_GATE_CHECKPOINT_POS,
+            };
+        }
+
+        let collected = self.ciphers.iter().filter(|c| c.collected).count();
+        self.status_message = if !self.boss.alive {
+            "Progres dipulihkan: Monster sudah dikalahkan! Portal Laboratorium B1 siap dimasuki [E]."
+                .into()
+        } else if self.map.gate_open {
+            "Progres dipulihkan: Gerbang Besi sudah terbuka! Lanjutkan ke Boss Arena.".into()
+        } else if collected > 0 {
+            format!("Progres dipulihkan: {collected}/4 Cipher Vector sudah tersimpan.")
+        } else {
+            "Jelajahi stasiun, hindari laser & lubang luar angkasa, kumpulkan Cipher Vector!".into()
+        };
     }
 
     pub fn respawn_at_checkpoint(&mut self) -> GameSnapshot {

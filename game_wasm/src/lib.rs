@@ -57,6 +57,13 @@ impl MechaGame {
         self.snapshot()
     }
 
+    pub fn apply_progress(&mut self, progress_json: &str) -> String {
+        if let Ok(saved) = serde_json::from_str::<engine::SavedProgress>(progress_json) {
+            self.engine.apply_saved_progress(saved);
+        }
+        self.snapshot()
+    }
+
     pub fn get_map_ascii(&self) -> String {
         serde_json::to_string(&self.engine.map.export_ascii()).expect("map serializable")
     }
