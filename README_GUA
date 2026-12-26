@@ -1,0 +1,92 @@
+# Konteks Pengembangan: Sekuel Gua Gelap (Aljabar Linear)
+
+Dokumen ini menjadi panduan konteks bagi AI coding agent untuk menambahkan **level lanjutan berupa gua gelap** ke proyek game Aljabar Linear yang sudah berjalan (basis **Sprint 04 · Vector Valley / Laboratorium Matriks**).
+
+> **Penting:** File `peta_gua_aljabar_linear.html` dan ekspor JSON dari tombol **Data Map** (serta screenshot PNG jika ada) **hanya berperan sebagai prototipe referensi** untuk tata letak peta, posisi pintu, dan efek pencahayaan—bukan untuk menggantikan arsitektur, backend, atau logika Rust/WASM yang sudah ada.
+
+---
+
+## 1. Alur Permainan Utama (High-Level Flow)
+
+1. **Bagian 1 — Pertarungan:** Pemain bertarung melawan monster hingga mengalahkan boss.
+2. **Transisi:** Setelah boss dikalahkan, pemain berpindah masuk ke area **Gua Gelap**.
+3. **Bagian 2 — Eksplorasi & Puzzle Matematika (Fokus Tugas Ini):**
+   - Kondisi lingkungan gelap dan **hanya area di sekitar pemain yang bercahaya** (*fog of war* / radius lentera terbatas).
+   - Loop inti berjalan lurus (*linear progression*):
+     ```text
+     Eksplorasi di gua gelap -> Temukan pintu terkunci -> Tekan E -> Jawab soal matematika
+     -> Validasi via Rust/WASM -> Pintu terbuka & progres tersimpan -> Lanjut cari pintu berikutnya
+     ```
+
+### Batasan Desain (Jangan Menambah Fitur di Luar Ini)
+Karena proyek ini untuk **tugas mata kuliah Aljabar Linear**, jaga implementasi tetap fokus dan sederhana:
+- **Jangan** menambahkan pintu rahasia/bonus, upgrade radius cahaya dari puzzle sampingan, musuh baru di dalam gua, atau sistem inventaris tambahan.
+- **Jangan** menyalin tombol *Buka Paksa* atau slider radius cahaya dari prototipe HTML ke versi produksi (itu hanya alat bantu *testing* di prototipe).
+
+---
+
+## 2. File Referensi yang Perlu Dibaca Agent
+
+Sebelum menulis atau mengubah kode, periksa file-file berikut terlebih dahulu:
+1. **Struktur proyek utama yang sudah ada** — terutama modul `matrix_lab.rs`, hasil *build* WebAssembly (WASM), sistem rendering/collision map, autentikasi/server, dan mekanisme persistensi progres Sprint 04.
+2. **`peta_gua_aljabar_linear.html`** (dan/atau file JSON hasil tombol **Data Map**) — sumber presisi untuk:
+   - Dimensi grid tilemap (`48×32`).
+   - Array 2D lantai/dinding gua.
+   - Posisi *spawn* pemain dan koordinat tepat pintu **B1–B4**.
+   - Implementasi efek gelap (`destination-out` radial gradient + *flicker* lentera).
+3. **Screenshot PNG (opsional)** — hanya untuk referensi atmosfer visual dan kontras pencahayaan, **bukan** untuk menebak koordinat tilemap.
+
+---
+
+## 3. Pemetaan Pintu & Validasi Matematika (`matrix_lab.rs`)
+
+Ada **4 pintu berurutan** di dalam gua yang terhubung ke modul Rust/WASM yang sudah lulus uji pada Sprint 04 (`Sprint04_041_050.docx`):
+
+| Pintu | Topik Aljabar Linear | Fungsi di `matrix_lab.rs` |
+| :--- | :--- | :--- |
+| **Pintu B1** | Determinan & Invers matriks | `det_obe`, `inverse_gauss_jordan` |
+| **Pintu B2** | SPL Non-Homogen & Homogen | `solve_spl_non_homogen`, `solve_spl_homogen` |
+| **Pintu B3** | Cross Product 3D | `cross_product_3d` |
+| **Pintu B4** | Rank, Nulitas & Transpose | `rank_and_nullity`, `transpose` |
+
+*(Catatan: Dokumen Sprint 04 juga mencakup operasi perkalian matriks sebagai salah satu dari 8 fungsi `matrix_lab.rs`—verifikasi nama fungsi pastinya langsung di file sumber `matrix_lab.rs` saat audit repo.)*
+
+### Aturan Interaksi & Persistensi
+- **Tombol gerak:** `WASD` / tombol Panah.
+- **Tombol interaksi:** `E` saat berada dalam jangkauan pintu yang terkunci.
+- **Jika jawaban salah:** Tampilkan pesan penolakan, catat percobaan sesuai mekanisme yang sudah ada, dan izinkan pemain mencoba lagi. *(Opsional jika ringan: efek cahaya meredup/berkedip sesaat sebagai feedback visual tanpa mereset progres.)*
+- **Jika jawaban benar:** Tandai pintu terbuka (nonaktifkan *collision*-nya) dan simpan progres ke server/database agar tetap persisten setelah *reload* halaman atau *restart* server.
+
+---
+
+## 4. Spesifikasi Teknis Efek Cahaya (Gua Gelap)
+
+Jika proyek menggunakan HTML5 Canvas, ikuti pendekatan ringan seperti pada prototipe:
+- Gambar *overlay* gelap di atas *layer* peta dan karakter (contoh: `rgba(0, 0, 0, 0.92)` hingga `0.95`).
+- Buat lubang cahaya di koordinat pemain menggunakan `globalCompositeOperation = 'destination-out'` dengan `createRadialGradient` berpusat di `(player.x, player.y)`.
+- Tambahkan animasi *flicker* halus memakai `sin(time)` pada radius cahaya agar terasa seperti lentera hidup.
+- **Visual cue navigasi:** Berikan titik pendaran cahaya kecil pada masing-masing pintu (misal oranye/merah saat terkunci, hijau/biru saat terbuka) agar pemain tidak meraba-raba secara buta di kegelapan.
+
+---
+
+## 5. Aturan Ketat untuk AI Agent (Guardrails)
+
+- **Audit dulu, edit kemudian:** Baca struktur repo saat ini sebelum membuat file baru atau mengubah alur transisi.
+- **Pertahankan fondasi Sprint 04:** Jangan merusak atau menulis ulang `matrix_lab.rs`, *pipeline* build WASM, validasi server, maupun skema persistensi yang sudah bekerja.
+- **Tidak ada validasi palsu:** Semua pengecekan jawaban B1–B4 wajib memanggil fungsi Rust/WASM (atau endpoint validasi proyek utama), bukan jawaban statis hasil *hardcode* di prototipe HTML.
+- **Gunakan data eksak:** Ambil array 2D tilemap `48×32`, *spawn*, dan koordinat pintu langsung dari data `peta_gua_aljabar_linear.html` / ekspor JSON **Data Map**, jangan mengarang ulang layout.
+- **Konsistensi kode:** Ikuti konvensi penamaan, styling, dan bahasa yang sudah dipakai di repositori utama.
+
+---
+
+## 6. Urutan Langkah Implementasi yang Disarankan
+
+1. **Inspeksi repo:** Identifikasi titik selesai pertarungan boss (tempat memicu transisi ke gua), struktur renderer map, cara kerja interaksi pintu `E`, dan binding `matrix_lab.rs` / WASM.
+2. **Ekstrak data map:** Ambil array 2D `48×32`, posisi *spawn*, dan koordinat pintu B1–B4 dari `peta_gua_aljabar_linear.html` atau ekspor JSON **Data Map**.
+3. **Tambahkan scene/map gua:** Integrasikan collision dinding/pintu dan sambungkan transisi setelah boss kalah.
+4. **Terapkan pencahayaan:** Tambahkan *overlay* gelap + `destination-out` radial gradient + *flicker* `sin(time)` + indikator cahaya pintu.
+5. **Integrasikan panel B1–B4:** Hubungkan masing-masing pintu ke validasi Rust/WASM dan persistensi progres proyek utama (tanpa tombol *Buka Paksa*).
+6. **Verifikasi akhir:**
+   - Pastikan pemain bisa masuk ke gua dari akhir pertarungan boss tanpa *stuck* di dinding.
+   - Pastikan pintu B1–B4 bisa dijangkau berurutan dan menolak jawaban salah.
+   - Pastikan pintu terbuka saat jawaban benar dan statusnya tetap tersimpan setelah *reload* / *restart* server.

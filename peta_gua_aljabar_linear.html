@@ -1,0 +1,1462 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Peta Gua · Aljabar Linear (Sprint 04)</title>
+  <!-- Tailwind CSS untuk antarmuka HUD & modal yang bersih -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Font Inter untuk keterbacaan tinggi -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background-color: #060911;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      color: #f1f5f9;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .font-mono-code {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    }
+
+    /* Slider radius cahaya yang rapi */
+    input[type="range"].light-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 6px;
+      border-radius: 9999px;
+      background: #1e293b;
+      outline: none;
+    }
+    input[type="range"].light-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 9999px;
+      background: #f59e0b;
+      border: 2px solid #fef3c7;
+      cursor: pointer;
+      box-shadow: 0 0 8px rgba(245, 158, 11, 0.7);
+    }
+    input[type="range"].light-slider::-moz-range-thumb {
+      width: 16px;
+      height: 16px;
+      border-radius: 9999px;
+      background: #f59e0b;
+      border: 2px solid #fef3c7;
+      cursor: pointer;
+      box-shadow: 0 0 8px rgba(245, 158, 11, 0.7);
+    }
+
+    /* Scrollbar halus di dalam modal */
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 9999px;
+    }
+
+    @keyframes modalPop {
+      from { opacity: 0; transform: scale(0.95) translateY(6px); }
+      to { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    .animate-modal {
+      animation: modalPop 0.18s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="relative w-screen h-screen overflow-hidden bg-[#060911]">
+
+  <!-- Kanvas Utama Permainan -->
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- HUD Atas (Ringkas & Responsif) -->
+  <header class="pointer-events-none fixed top-0 left-0 right-0 z-20 flex flex-wrap items-center justify-between gap-2 p-2.5 sm:p-3">
+    <!-- Kiri: Judul & Progres -->
+    <div class="pointer-events-auto flex items-center gap-2 rounded-xl border border-slate-700/70 bg-slate-950/85 px-3 py-1.5 backdrop-blur-md shadow-lg">
+      <div class="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-500/20 text-amber-400">
+        <!-- Ikon Lentera / Gua -->
+        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2m0 14v2m9-9h-2M5 12H3m15.364 6.364l-1.414-1.414M7.05 7.05L5.636 5.636m12.728 0l-1.414 1.414M7.05 16.95l-1.414 1.414M12 8a4 4 0 100 8 4 4 0 000-8z" />
+        </svg>
+      </div>
+      <div class="leading-tight">
+        <div class="text-xs font-bold tracking-wide text-slate-100 sm:text-sm">Peta Gua · Aljabar Linear</div>
+        <div id="hudZone" class="text-[10px] font-medium text-amber-300/90 sm:text-xs">Gerbang Bos · Masuk Gua</div>
+      </div>
+      <div class="ml-1 hidden h-6 w-px bg-slate-700/70 sm:block"></div>
+      <div id="hudProgress" class="rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300">
+        0/4 Pintu
+      </div>
+    </div>
+
+    <!-- Kanan: Tombol Aksi -->
+    <div class="pointer-events-auto flex flex-wrap items-center gap-1.5">
+      <button id="btnToggleMode" class="flex items-center gap-1.5 rounded-xl border border-indigo-400/50 bg-indigo-600/90 px-3 py-1.5 text-xs font-semibold text-white shadow-lg transition hover:bg-indigo-500 active:scale-95">
+        <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" />
+        </svg>
+        <span id="modeLabel">Full Map</span>
+      </button>
+
+      <button id="btnGridToggle" class="hidden items-center gap-1 rounded-xl border border-slate-600/70 bg-slate-900/90 px-2.5 py-1.5 text-xs font-medium text-slate-200 shadow-lg transition hover:bg-slate-800 active:scale-95">
+        <span>Grid</span>
+      </button>
+
+      <button id="btnExport" class="flex items-center gap-1.5 rounded-xl border border-slate-600/70 bg-slate-900/90 px-2.5 py-1.5 text-xs font-medium text-slate-200 shadow-lg transition hover:bg-slate-800 active:scale-95">
+        <svg class="h-3.5 w-3.5 text-sky-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
+        </svg>
+        <span>Data Map</span>
+      </button>
+
+      <button id="btnReset" class="flex items-center gap-1 rounded-xl border border-slate-600/70 bg-slate-900/90 px-2.5 py-1.5 text-xs font-medium text-slate-300 shadow-lg transition hover:border-rose-500/50 hover:text-rose-300 active:scale-95" title="Ulangi dari Gerbang Bos">
+        <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+        </svg>
+        <span class="hidden sm:inline">Reset</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Bawah Kiri: Petunjuk Kontrol & Info -->
+  <div class="pointer-events-none fixed bottom-3 left-3 z-20 hidden flex-col gap-2 md:flex">
+    <div id="controlHint" class="rounded-xl border border-slate-700/70 bg-slate-950/80 px-3 py-1.5 text-[11px] font-medium text-slate-300 backdrop-blur-md">
+      <span class="rounded bg-slate-800 px-1.5 py-0.5 font-mono-code text-slate-100">WASD</span> / <span class="rounded bg-slate-800 px-1.5 py-0.5 font-mono-code text-slate-100">Panah</span> Jalan &nbsp;·&nbsp; <span class="rounded bg-amber-500/20 px-1.5 py-0.5 font-mono-code text-amber-300">E</span> Buka Panel Pintu
+    </div>
+  </div>
+
+  <!-- Bawah Kanan: Slider Radius Cahaya (Mode Gelap) -->
+  <div id="lightControlPill" class="fixed bottom-3 right-3 z-20 flex items-center gap-2.5 rounded-xl border border-slate-700/70 bg-slate-950/85 px-3 py-2 backdrop-blur-md shadow-lg">
+    <span class="text-[11px] font-semibold text-amber-300 whitespace-nowrap">Radius Cahaya</span>
+    <input id="lightRadiusSlider" type="range" min="80" max="260" value="155" class="light-slider w-24 sm:w-28" />
+    <span id="lightRadiusValue" class="w-10 text-right font-mono-code text-[11px] text-slate-200">155px</span>
+  </div>
+
+  <!-- Kontrol Sentuh Mobile (D-Pad + Tombol Interaksi) -->
+  <div id="mobileControls" class="fixed bottom-16 left-3 right-3 z-20 flex items-end justify-between pointer-events-none md:hidden">
+    <!-- D-Pad -->
+    <div class="pointer-events-auto grid grid-cols-3 gap-1.5">
+      <div></div>
+      <button data-dir="up" class="dpad-btn flex h-11 w-11 items-center justify-center rounded-xl border border-slate-600/70 bg-slate-900/80 text-slate-200 active:bg-slate-700">▲</button>
+      <div></div>
+      <button data-dir="left" class="dpad-btn flex h-11 w-11 items-center justify-center rounded-xl border border-slate-600/70 bg-slate-900/80 text-slate-200 active:bg-slate-700">◀</button>
+      <button data-dir="down" class="dpad-btn flex h-11 w-11 items-center justify-center rounded-xl border border-slate-600/70 bg-slate-900/80 text-slate-200 active:bg-slate-700">▼</button>
+      <button data-dir="right" class="dpad-btn flex h-11 w-11 items-center justify-center rounded-xl border border-slate-600/70 bg-slate-900/80 text-slate-200 active:bg-slate-700">▶</button>
+    </div>
+
+    <!-- Tombol Interaksi Mobile -->
+    <button id="mobileInteractBtn" class="pointer-events-auto hidden h-14 px-4 items-center justify-center gap-1.5 rounded-2xl border border-amber-400/60 bg-amber-500/90 text-xs font-bold text-slate-950 shadow-lg active:scale-95">
+      <span>[E]</span>
+      <span id="mobileInteractText">Buka Pintu</span>
+    </button>
+  </div>
+
+  <!-- Toast Notifikasi Singkat -->
+  <div id="toast" class="pointer-events-none fixed top-16 left-1/2 z-40 -translate-x-1/2 rounded-full border border-emerald-400/50 bg-slate-950/95 px-4 py-1.5 text-xs font-semibold text-emerald-300 opacity-0 shadow-xl transition-opacity duration-200"></div>
+
+  <!-- Modal Panel Soal Matematika (Pintu B1 - B4) -->
+  <div id="doorModal" class="fixed inset-0 z-30 hidden items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm">
+    <div class="animate-modal w-full max-w-md rounded-2xl border border-slate-700 bg-slate-900 p-5 shadow-2xl">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <span id="modalBadge" class="inline-block rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-300">Pintu B1</span>
+          <h2 id="modalTitle" class="mt-1.5 text-lg font-bold text-white">Brankas Determinan &amp; Invers</h2>
+          <p id="modalFn" class="font-mono-code text-[11px] text-sky-400">det_obe &amp; inverse_gauss_jordan</p>
+        </div>
+        <button id="closeDoorModal" class="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-800 hover:text-white">
+          <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Konten Soal Dinamis -->
+      <div id="modalProblemBody" class="mt-4 rounded-xl border border-slate-700/80 bg-slate-950/70 p-3.5 text-sm text-slate-200"></div>
+
+      <!-- Input Jawaban Dinamis -->
+      <form id="doorForm" class="mt-4 space-y-3">
+        <div id="modalInputs" class="grid gap-3"></div>
+
+        <!-- Pesan Umpan Balik -->
+        <div id="modalFeedback" class="hidden rounded-xl border px-3 py-2 text-xs font-medium"></div>
+
+        <div class="flex items-center justify-between gap-2 pt-1">
+          <button type="button" id="btnForceUnlock" class="rounded-xl border border-slate-700 bg-slate-800/80 px-3 py-2 text-[11px] font-medium text-slate-300 transition hover:border-amber-500/50 hover:text-amber-300">
+            Buka Paksa (Tes Map)
+          </button>
+          <button type="submit" id="btnSubmitAnswer" class="rounded-xl bg-amber-500 px-5 py-2 text-xs font-bold text-slate-950 shadow-lg transition hover:bg-amber-400 active:scale-95">
+            Verifikasi Jawaban
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Data Map (Export untuk Developer / Rust / JS) -->
+  <div id="exportModal" class="fixed inset-0 z-30 hidden items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm">
+    <div class="animate-modal flex max-h-[88vh] w-full max-w-3xl flex-col rounded-2xl border border-slate-700 bg-slate-900 p-5 shadow-2xl">
+      <div class="flex items-center justify-between gap-3">
+        <div>
+          <h2 class="text-lg font-bold text-white">Data Map Gua (48 × 32 Tile)</h2>
+          <p class="text-xs text-slate-400">Siap dipakai ulang ke JavaScript atau Rust (<span class="font-mono-code text-sky-400">matrix_lab.rs</span>).</p>
+        </div>
+        <button id="closeExportModal" class="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-800 hover:text-white">
+          <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Legenda Tile -->
+      <div class="mt-3 flex flex-wrap gap-1.5 text-[11px]">
+        <span class="rounded-md bg-slate-800 px-2 py-0.5 font-mono-code text-slate-300">0: Dinding</span>
+        <span class="rounded-md bg-slate-800 px-2 py-0.5 font-mono-code text-slate-300">1: Lantai</span>
+        <span class="rounded-md bg-sky-500/20 px-2 py-0.5 font-mono-code text-sky-300">2: Start</span>
+        <span class="rounded-md bg-amber-500/20 px-2 py-0.5 font-mono-code text-amber-300">3..6: Pintu B1..B4</span>
+        <span class="rounded-md bg-cyan-500/20 px-2 py-0.5 font-mono-code text-cyan-300">7: Keluar</span>
+        <span class="rounded-md bg-slate-700/80 px-2 py-0.5 font-mono-code text-slate-200">8: Pilar/Dekorasi</span>
+      </div>
+
+      <!-- Tab & Tombol Salin -->
+      <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex gap-1.5">
+          <button id="tabArray" class="rounded-lg bg-indigo-600 px-3 py-1 text-xs font-semibold text-white">Array 2D (ASCII/Angka)</button>
+          <button id="tabJson" class="rounded-lg bg-slate-800 px-3 py-1 text-xs font-semibold text-slate-300 hover:bg-slate-700">Metadata JSON</button>
+        </div>
+        <div class="flex gap-1.5">
+          <button id="btnCopyArray" class="rounded-lg border border-slate-600 bg-slate-800 px-3 py-1 text-xs font-semibold text-emerald-300 hover:bg-slate-700">Salin Array</button>
+          <button id="btnCopyJson" class="rounded-lg border border-slate-600 bg-slate-800 px-3 py-1 text-xs font-semibold text-sky-300 hover:bg-slate-700">Salin JSON</button>
+        </div>
+      </div>
+
+      <!-- Area Kode -->
+      <pre id="exportContent" class="custom-scroll mt-3 flex-1 overflow-auto rounded-xl border border-slate-700/80 bg-slate-950 p-3 font-mono-code text-[11px] leading-relaxed text-slate-300"></pre>
+    </div>
+  </div>
+
+  <!-- Banner Kemenangan (Saat Mencapai Keluar) -->
+  <div id="winModal" class="fixed inset-0 z-30 hidden items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm">
+    <div class="animate-modal w-full max-w-sm rounded-2xl border border-cyan-500/50 bg-slate-900 p-6 text-center shadow-2xl">
+      <div class="mx-auto flex h-14 w-14 items-center justify-center rounded-full border border-cyan-400/50 bg-cyan-500/20 text-cyan-300">
+        <svg class="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+        </svg>
+      </div>
+      <h2 class="mt-4 text-xl font-extrabold text-white">Berhasil Keluar Gua!</h2>
+      <p class="mt-1.5 text-sm text-slate-300">
+        Keempat gerbang matematika (B1–B4) telah berhasil dipecahkan. Cahaya permukaan kini menyambut di hadapanmu.
+      </p>
+      <div class="mt-5 flex justify-center gap-2">
+        <button id="btnWinBlueprint" class="rounded-xl border border-indigo-400/50 bg-indigo-600/80 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500">Lihat Full Map</button>
+        <button id="btnWinReplay" class="rounded-xl bg-amber-500 px-4 py-2 text-xs font-bold text-slate-950 hover:bg-amber-400">Main Ulang</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      // =========================================================
+      // 1. KONSTANTA & KONFIGURASI PETA GUA (48 x 32 TILE)
+      // =========================================================
+      const COLS = 48;
+      const ROWS = 32;
+      const TILE_SIZE = 44; // Ukuran dasar per tile dalam pixel dunia
+
+      // Kode Tile:
+      // 0 = Dinding batu, 1 = Lantai gua, 2 = Start (Gerbang Bos)
+      // 3 = Pintu B1, 4 = Pintu B2, 5 = Pintu B3, 6 = Pintu B4
+      // 7 = Keluar (Cahaya Permukaan), 8 = Pilar / Dekorasi padat
+      const T = {
+        WALL: 0,
+        FLOOR: 1,
+        START: 2,
+        B1: 3,
+        B2: 4,
+        B3: 5,
+        B4: 6,
+        EXIT: 7,
+        PILLAR: 8
+      };
+
+      // Definisi Ruangan Gua (untuk label Blueprint & metadata JSON)
+      const ROOMS = [
+        { id: 'start', name: 'Gerbang Bos · Masuk Gua', short: 'START', x: 2, y: 21, w: 6, h: 7 },
+        { id: 'r1', name: 'Ruang Gua 1', short: 'Ruang 1', x: 11, y: 20, w: 7, h: 8 },
+        { id: 'r2', name: 'Ruang Gua 2 (Pilar Tengah)', short: 'Ruang 2', x: 20, y: 12, w: 9, h: 9 },
+        { id: 'r3', name: 'Ruang Gua 3 (Sungai Bawah Tanah)', short: 'Ruang 3', x: 31, y: 4, w: 9, h: 8 },
+        { id: 'r4', name: 'Ruang Gua 4 (Aula Akhir)', short: 'Ruang 4', x: 34, y: 16, w: 9, h: 9 },
+        { id: 'exit', name: 'Cahaya Permukaan', short: 'KELUAR', x: 44, y: 19, w: 3, h: 3 }
+      ];
+
+      // Definisi 4 Pintu Matematika (B1-B4)
+      // Setiap pintu memblokir penuh lorong penghubung antara dua ruang!
+      const DOORS_CONFIG = [
+        {
+          id: 'B1',
+          tileCode: T.B1,
+          title: 'Brankas Determinan & Invers',
+          fnName: 'det_obe & inverse_gauss_jordan',
+          orientation: 'vertical', // Memblokir jalur ke timur
+          tiles: [
+            { c: 18, r: 22 }, { c: 18, r: 23 }, { c: 18, r: 24 }
+          ],
+          center: { c: 18, r: 23 },
+          unlocked: false,
+          problemHtml: `
+            <div class="mb-2 text-xs text-slate-400">Hitung determinan dari matriks A berikut (gunakan <span class="font-mono-code text-slate-200">ad − bc</span> atau OBE):</div>
+            <div class="flex items-center justify-center gap-3 py-2 font-mono-code text-base text-white">
+              <span class="text-slate-300">A =</span>
+              <div class="inline-grid grid-cols-2 gap-x-5 gap-y-1 border-l-2 border-r-2 border-slate-400 px-3 py-1 rounded-sm">
+                <span>3</span><span>2</span>
+                <span>1</span><span>4</span>
+              </div>
+            </div>
+            <div class="mt-2 text-[11px] text-amber-300/90">Petunjuk: Setelah terbuka, invers A⁻¹ akan ditampilkan sebagai verifikasi.</div>
+          `,
+          inputs: [
+            { id: 'det', label: 'det(A) =', placeholder: 'Contoh: 10' }
+          ],
+          validate: (vals) => {
+            const v = Number(String(vals.det).trim());
+            if (v === 10) {
+              return {
+                ok: true,
+                msg: 'Benar! det(A) = 10. Invers: A⁻¹ = (1/10) [[4, -2], [-1, 3]]. Pintu B1 terbuka!'
+              };
+            }
+            return {
+              ok: false,
+              msg: 'Jawaban belum tepat. Periksa kembali perhitungan (3×4) − (2×1).'
+            };
+          }
+        },
+        {
+          id: 'B2',
+          tileCode: T.B2,
+          title: 'Kalibrasi SPL Non-Homogen',
+          fnName: 'solve_spl_non_homogen',
+          orientation: 'horizontal', // Memblokir jalur ke utara
+          tiles: [
+            { c: 23, r: 10 }, { c: 24, r: 10 }, { c: 25, r: 10 }
+          ],
+          center: { c: 24, r: 10 },
+          unlocked: false,
+          problemHtml: `
+            <div class="mb-2 text-xs text-slate-400">Tentukan solusi unik <span class="font-mono-code text-slate-200">(x, y)</span> dari sistem persamaan linear berikut:</div>
+            <div class="space-y-1 py-2 text-center font-mono-code text-base text-white">
+              <div>x + y = 5</div>
+              <div>x − y = 1</div>
+            </div>
+            <div class="mt-2 text-[11px] text-amber-300/90">Petunjuk: Eliminasi atau jumlahkan kedua persamaan untuk mencari nilai x.</div>
+          `,
+          inputs: [
+            { id: 'x', label: 'x =', placeholder: 'Nilai x' },
+            { id: 'y', label: 'y =', placeholder: 'Nilai y' }
+          ],
+          validate: (vals) => {
+            const x = Number(String(vals.x).trim());
+            const y = Number(String(vals.y).trim());
+            if (x === 3 && y === 2) {
+              return {
+                ok: true,
+                msg: 'Benar! Solusi unik (x, y) = (3, 2). Pintu B2 terbuka!'
+              };
+            }
+            return {
+              ok: false,
+              msg: 'Solusi belum cocok. Pastikan x + y = 5 dan x − y = 1 terpenuhi.'
+            };
+          }
+        },
+        {
+          id: 'B3',
+          tileCode: T.B3,
+          title: 'Gerbang Vektor (Cross Product 3D)',
+          fnName: 'cross_product_3d',
+          orientation: 'horizontal', // Memblokir jalur ke selatan menuju Ruang 4
+          tiles: [
+            { c: 36, r: 13 }, { c: 37, r: 13 }, { c: 38, r: 13 }
+          ],
+          center: { c: 37, r: 13 },
+          unlocked: false,
+          problemHtml: `
+            <div class="mb-2 text-xs text-slate-400">Hitung hasil perkalian silang <span class="font-mono-code text-slate-200">a × b</span> untuk vektor berikut:</div>
+            <div class="space-y-1 py-2 text-center font-mono-code text-sm text-white">
+              <div>a = (1, 0, 2)</div>
+              <div>b = (0, 3, 1)</div>
+            </div>
+            <div class="mt-2 text-[11px] text-amber-300/90">Petunjuk: (a₂b₃−a₃b₂, a₃b₁−a₁b₃, a₁b₂−a₂b₁).</div>
+          `,
+          inputs: [
+            { id: 'x', label: 'x (i) =', placeholder: 'Contoh: -6' },
+            { id: 'y', label: 'y (j) =', placeholder: 'Contoh: -1' },
+            { id: 'z', label: 'z (k) =', placeholder: 'Contoh: 3' }
+          ],
+          validate: (vals) => {
+            const x = Number(String(vals.x).trim());
+            const y = Number(String(vals.y).trim());
+            const z = Number(String(vals.z).trim());
+            if (x === -6 && y === -1 && z === 3) {
+              return {
+                ok: true,
+                msg: 'Benar! a × b = (−6, −1, 3). Pintu B3 terbuka!'
+              };
+            }
+            return {
+              ok: false,
+              msg: 'Komponen vektor belum tepat. Perhatikan tanda negatif pada sumbu i dan j.'
+            };
+          }
+        },
+        {
+          id: 'B4',
+          tileCode: T.B4,
+          title: 'Verifikasi Rank & Nulitas',
+          fnName: 'rank_and_nullity',
+          orientation: 'vertical', // Memblokir jalur ke Keluar
+          tiles: [
+            { c: 43, r: 19 }, { c: 43, r: 20 }, { c: 43, r: 21 }
+          ],
+          center: { c: 43, r: 20 },
+          unlocked: false,
+          problemHtml: `
+            <div class="mb-2 text-xs text-slate-400">Tentukan <span class="font-mono-code text-slate-200">rank(A)</span> dan <span class="font-mono-code text-slate-200">nulitas(A)</span> dari matriks 2×3 ini:</div>
+            <div class="flex items-center justify-center gap-3 py-2 font-mono-code text-base text-white">
+              <span class="text-slate-300">A =</span>
+              <div class="inline-grid grid-cols-3 gap-x-4 gap-y-1 border-l-2 border-r-2 border-slate-400 px-3 py-1 rounded-sm">
+                <span>1</span><span>2</span><span>3</span>
+                <span>2</span><span>4</span><span>6</span>
+              </div>
+            </div>
+            <div class="mt-2 text-[11px] text-amber-300/90">Petunjuk: Teorema Rank-Nulitas → rank(A) + nulitas(A) = jumlah kolom (3).</div>
+          `,
+          inputs: [
+            { id: 'rank', label: 'rank(A) =', placeholder: '1 atau 2' },
+            { id: 'nullity', label: 'nulitas(A) =', placeholder: '0, 1, atau 2' }
+          ],
+          validate: (vals) => {
+            const rank = Number(String(vals.rank).trim());
+            const nullity = Number(String(vals.nullity).trim());
+            if (rank === 1 && nullity === 2) {
+              return {
+                ok: true,
+                msg: 'Benar! rank(A) = 1 dan nulitas(A) = 2. Gerbang terakhir B4 terbuka!'
+              };
+            }
+            return {
+              ok: false,
+              msg: 'Belum tepat. Baris kedua adalah kelipatan baris pertama (2×R₁).'
+            };
+          }
+        }
+      ];
+
+      // =========================================================
+      // 2. PEMBANGUN PETA GUA (TERKONEKSI & TERVERIFIKASI)
+      // =========================================================
+      let tilemap = [];
+      let decorItems = []; // Stalagmit, kristal, jamur, batu kecil
+      let streamTiles = new Set(); // Efek sungai bawah tanah di tepi Ruang 3
+      let doors = [];
+      let floorNoise = [];
+
+      // Utilitas menggambar persegi lantai
+      function carveRect(x, y, w, h, code = T.FLOOR) {
+        for (let r = y; r < y + h; r++) {
+          for (let c = x; c < x + w; c++) {
+            if (r >= 0 && r < ROWS && c >= 0 && c < COLS) {
+              tilemap[r][c] = code;
+            }
+          }
+        }
+      }
+
+      // Hash deterministik sederhana untuk variasi tekstur batu
+      function hash2D(c, r) {
+        const n = Math.sin(c * 127.1 + r * 311.7) * 43758.5453123;
+        return n - Math.floor(n);
+      }
+
+      function buildCaveMap() {
+        // 1. Inisialisasi seluruh peta sebagai dinding batu (0)
+        tilemap = Array.from({ length: ROWS }, () => Array(COLS).fill(T.WALL));
+        decorItems = [];
+        streamTiles.clear();
+        floorNoise = Array.from({ length: ROWS }, (_, r) =>
+          Array.from({ length: COLS }, (_, c) => hash2D(c, r))
+        );
+
+        // 2. Ukir Ruangan Utama (ROOMS)
+        ROOMS.forEach(room => carveRect(room.x, room.y, room.w, room.h, T.FLOOR));
+
+        // 3. Ukir Lorong Berliku (lebar minimal 3 tile, sangat nyaman dilalui)
+        // Start -> Ruang 1
+        carveRect(8, 23, 3, 3);
+
+        // Ceruk kecil (side alcove) di Ruang 1 untuk nuansa eksplorasi gua
+        carveRect(12, 28, 3, 2); // Bawah Ruang 1
+        carveRect(13, 17, 3, 3); // Atas Ruang 1
+
+        // Ruang 1 -> Pintu B1 -> Lorong berliku ke Ruang 2
+        carveRect(18, 22, 5, 3); // Melewati x=18 (lokasi B1)
+        carveRect(21, 21, 3, 3); // Belok ke utara
+
+        // Ceruk kecil di Ruang 2 (barat)
+        carveRect(17, 13, 3, 3);
+
+        // Ruang 2 -> Pintu B2 (y=10) -> Belok timur -> Ruang 3
+        carveRect(23, 6, 3, 6); // Ke utara melewati y=10 (lokasi B2)
+        carveRect(26, 6, 5, 3); // Belok timur masuk Ruang 3
+
+        // Ceruk kecil di utara lorong
+        carveRect(27, 3, 3, 3);
+
+        // Ruang 3 -> Pintu B3 (y=13) -> Ruang 4
+        carveRect(36, 12, 3, 4); // Ke selatan melewati y=13 (lokasi B3)
+
+        // Ceruk eksplorasi di barat Ruang 4
+        carveRect(31, 21, 3, 3);
+
+        // Ruang 4 -> Pintu B4 (x=43) -> Keluar
+        carveRect(43, 19, 2, 3);
+
+        // 4. Tandai Titik START (2) & EXIT (7)
+        tilemap[24][3] = T.START;
+        tilemap[24][4] = T.START;
+        tilemap[20][45] = T.EXIT;
+        tilemap[20][46] = T.EXIT;
+
+        // 5. Tambahkan Pilar Alami di tengah Ruang 2 (8) untuk dikelilingi
+        tilemap[16][24] = T.PILLAR;
+
+        // 6. Tandai sungai bawah tanah dekoratif di sisi utara/selatan Ruang 3
+        for (let c = 32; c <= 39; c++) {
+          streamTiles.add(`${c},4`);
+        }
+        for (let c = 31; c <= 34; c++) {
+          streamTiles.add(`${c},11`);
+        }
+
+        // 7. Salin konfigurasi pintu & pasang barrier tile di peta
+        doors = DOORS_CONFIG.map(d => ({
+          ...d,
+          tiles: d.tiles.map(t => ({ ...t })),
+          unlocked: false
+        }));
+
+        doors.forEach(d => {
+          d.tiles.forEach(({ c, r }) => {
+            tilemap[r][c] = d.tileCode;
+          });
+        });
+
+        // 8. Dekorasi gua di tepi (kristal kecil, jamur bercahaya, batu)
+        // Diletakkan di sudut/tepi lantai agar tidak menghalangi jalur utama
+        const crystals = [
+          { c: 2, r: 21, color: '#60a5fa' },
+          { c: 13, r: 17, color: '#a78bfa' },
+          { c: 14, r: 29, color: '#fbbf24' },
+          { c: 17, r: 13, color: '#38bdf8' },
+          { c: 28, r: 3, color: '#818cf8' },
+          { c: 39, r: 5, color: '#22d3ee' },
+          { c: 31, r: 23, color: '#34d399' },
+          { c: 41, r: 16, color: '#38bdf8' },
+          { c: 41, r: 24, color: '#a78bfa' }
+        ];
+        crystals.forEach(cr => {
+          if (tilemap[cr.r] && tilemap[cr.r][cr.c] === T.FLOOR) {
+            decorItems.push({ type: 'crystal', ...cr });
+          }
+        });
+
+        const mushrooms = [
+          { c: 6, r: 27 }, { c: 11, r: 20 }, { c: 20, r: 20 },
+          { c: 28, r: 13 }, { c: 32, r: 10 }, { c: 34, r: 17 }
+        ];
+        mushrooms.forEach(m => {
+          if (tilemap[m.r] && tilemap[m.r][m.c] === T.FLOOR) {
+            decorItems.push({ type: 'mushroom', ...m });
+          }
+        });
+      }
+
+      // =========================================================
+      // 3. STATE PERMAINAN & INPUT
+      // =========================================================
+      const canvas = document.getElementById('gameCanvas');
+      const ctx = canvas.getContext('2d');
+
+      // Kanvas offscreen untuk lapisan kegelapan (fog-of-war)
+      const lightCanvas = document.createElement('canvas');
+      const lightCtx = lightCanvas.getContext('2d');
+
+      let dpr = window.devicePixelRatio || 1;
+      let viewW = window.innerWidth;
+      let viewH = window.innerHeight;
+
+      const state = {
+        mode: 'play', // 'play' (Mode Gelap) atau 'blueprint' (Full Map)
+        showGrid: false,
+        lightRadius: 155,
+        flickerTimer: 0, // Redup sementara saat jawaban salah
+        won: false,
+        activeDoor: null,
+        nearbyDoor: null,
+        player: {
+          x: 4.5 * TILE_SIZE,
+          y: 24.5 * TILE_SIZE,
+          radius: 12,
+          speed: 175,
+          facingX: 1,
+          facingY: 0,
+          walkCycle: 0
+        },
+        camera: {
+          x: 4.5 * TILE_SIZE,
+          y: 24.5 * TILE_SIZE
+        }
+      };
+
+      const keys = {};
+      const touchDir = { up: false, down: false, left: false, right: false };
+
+      function resetGame() {
+        buildCaveMap();
+        state.player.x = 4.5 * TILE_SIZE;
+        state.player.y = 24.5 * TILE_SIZE;
+        state.player.facingX = 1;
+        state.player.facingY = 0;
+        state.camera.x = state.player.x;
+        state.camera.y = state.player.y;
+        state.won = false;
+        state.flickerTimer = 0;
+        state.activeDoor = null;
+        state.nearbyDoor = null;
+        updateHudProgress();
+        document.getElementById('winModal').classList.add('hidden');
+        document.getElementById('winModal').classList.remove('flex');
+        showToast('Peta direset · Mulai dari Gerbang Bos');
+      }
+
+      // =========================================================
+      // 4. UKURAN KANVAS & HIGH-DPI
+      // =========================================================
+      function resizeCanvas() {
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        viewW = window.innerWidth;
+        viewH = window.innerHeight;
+        canvas.width = Math.floor(viewW * dpr);
+        canvas.height = Math.floor(viewH * dpr);
+        canvas.style.width = `${viewW}px`;
+        canvas.style.height = `${viewH}px`;
+
+        lightCanvas.width = Math.floor(viewW);
+        lightCanvas.height = Math.floor(viewH);
+      }
+
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+
+      // =========================================================
+      // 5. FISIKA & KOLISI DINDING / PINTU
+      // =========================================================
+      function isSolidTile(c, r) {
+        if (r < 0 || r >= ROWS || c < 0 || c >= COLS) return true;
+        const code = tilemap[r][c];
+        if (code === T.WALL || code === T.PILLAR) return true;
+        if (code >= T.B1 && code <= T.B4) {
+          const door = doors.find(d => d.tileCode === code);
+          return door ? !door.unlocked : true;
+        }
+        return false;
+      }
+
+      function collidesAt(nx, ny, radius) {
+        const left = Math.floor((nx - radius) / TILE_SIZE);
+        const right = Math.floor((nx + radius) / TILE_SIZE);
+        const top = Math.floor((ny - radius) / TILE_SIZE);
+        const bottom = Math.floor((ny + radius) / TILE_SIZE);
+
+        for (let r = top; r <= bottom; r++) {
+          for (let c = left; c <= right; c++) {
+            if (isSolidTile(c, r)) return true;
+          }
+        }
+        return false;
+      }
+
+      function updatePlayer(dt) {
+        if (state.mode !== 'play' || state.activeDoor || state.won) return;
+
+        let dx = 0;
+        let dy = 0;
+        if (keys['KeyW'] || keys['ArrowUp'] || touchDir.up) dy -= 1;
+        if (keys['KeyS'] || keys['ArrowDown'] || touchDir.down) dy += 1;
+        if (keys['KeyA'] || keys['ArrowLeft'] || touchDir.left) dx -= 1;
+        if (keys['KeyD'] || keys['ArrowRight'] || touchDir.right) dx += 1;
+
+        if (dx !== 0 || dy !== 0) {
+          const len = Math.hypot(dx, dy);
+          dx /= len;
+          dy /= len;
+          state.player.facingX = dx;
+          state.player.facingY = dy;
+          state.player.walkCycle += dt * 11;
+
+          const moveX = dx * state.player.speed * dt;
+          const moveY = dy * state.player.speed * dt;
+
+          // Sliding collision terpisah sumbu X dan Y
+          if (!collidesAt(state.player.x + moveX, state.player.y, state.player.radius)) {
+            state.player.x += moveX;
+          }
+          if (!collidesAt(state.player.x, state.player.y + moveY, state.player.radius)) {
+            state.player.y += moveY;
+          }
+        }
+
+        // Smooth camera follow
+        const lerp = 1 - Math.exp(-8 * dt);
+        state.camera.x += (state.player.x - state.camera.x) * lerp;
+        state.camera.y += (state.player.y - state.camera.y) * lerp;
+
+        // Cek pintu terkunci terdekat untuk prompt [E]
+        let nearest = null;
+        let minDist = TILE_SIZE * 1.95;
+        for (const door of doors) {
+          if (door.unlocked) continue;
+          const dcx = (door.center.c + 0.5) * TILE_SIZE;
+          const dcy = (door.center.r + 0.5) * TILE_SIZE;
+          const dist = Math.hypot(state.player.x - dcx, state.player.y - dcy);
+          if (dist < minDist) {
+            minDist = dist;
+            nearest = door;
+          }
+        }
+        state.nearbyDoor = nearest;
+
+        // Tombol interaksi mobile
+        const mobBtn = document.getElementById('mobileInteractBtn');
+        const mobText = document.getElementById('mobileInteractText');
+        if (nearest) {
+          mobBtn.classList.remove('hidden');
+          mobBtn.classList.add('flex');
+          mobText.textContent = `Pintu ${nearest.id}`;
+        } else {
+          mobBtn.classList.add('hidden');
+          mobBtn.classList.remove('flex');
+        }
+
+        // Update label zona saat ini di HUD
+        const pc = Math.floor(state.player.x / TILE_SIZE);
+        const pr = Math.floor(state.player.y / TILE_SIZE);
+        let zoneLabel = 'Lorong Gua';
+        for (const room of ROOMS) {
+          if (pc >= room.x && pc < room.x + room.w && pr >= room.y && pr < room.y + room.h) {
+            zoneLabel = room.name;
+            break;
+          }
+        }
+        document.getElementById('hudZone').textContent = zoneLabel;
+
+        // Cek apakah pemain mencapai pintu KELUAR
+        const allUnlocked = doors.every(d => d.unlocked);
+        if (allUnlocked && tilemap[pr] && tilemap[pr][pc] === T.EXIT) {
+          state.won = true;
+          document.getElementById('winModal').classList.remove('hidden');
+          document.getElementById('winModal').classList.add('flex');
+        }
+      }
+
+      // =========================================================
+      // 6. RENDERING PETA GUA, CAHAYA & BLUEPRINT
+      // =========================================================
+      function render(timeSec) {
+        ctx.save();
+        ctx.scale(dpr, dpr);
+
+        // Background dasar
+        ctx.fillStyle = state.mode === 'blueprint' ? '#070b14' : '#05070e';
+        ctx.fillRect(0, 0, viewW, viewH);
+
+        // Hitung transform kamera sesuai mode
+        let scale = 1;
+        let offsetX = 0;
+        let offsetY = 0;
+
+        if (state.mode === 'blueprint') {
+          const mapW = COLS * TILE_SIZE;
+          const mapH = ROWS * TILE_SIZE;
+          const padTop = 70;
+          const padBottom = 36;
+          const padSide = 28;
+          scale = Math.min((viewW - padSide * 2) / mapW, (viewH - padTop - padBottom) / mapH);
+          offsetX = (viewW - mapW * scale) / 2;
+          offsetY = padTop + (viewH - padTop - padBottom - mapH * scale) / 2;
+        } else {
+          // Mode Gelap: zoom dekat mengikuti pemain
+          scale = Math.min(Math.max(viewW / 920, 0.92), 1.25);
+          offsetX = viewW / 2 - state.camera.x * scale;
+          offsetY = viewH / 2 - state.camera.y * scale;
+        }
+
+        ctx.save();
+        ctx.translate(offsetX, offsetY);
+        ctx.scale(scale, scale);
+
+        drawTiles(timeSec);
+        drawDecorations(timeSec);
+        drawDoors(timeSec);
+
+        if (state.mode === 'blueprint' && state.showGrid) {
+          drawBlueprintGrid();
+        }
+        if (state.mode === 'blueprint') {
+          drawBlueprintOverlays();
+        }
+
+        drawPlayer(timeSec);
+        ctx.restore();
+
+        // Terapkan efek kegelapan di Mode Gelap
+        if (state.mode === 'play') {
+          drawDarknessOverlay(timeSec, offsetX, offsetY, scale);
+          drawFloatingPrompt(offsetX, offsetY, scale);
+        }
+
+        ctx.restore();
+      }
+
+      function drawTiles(timeSec) {
+        for (let r = 0; r < ROWS; r++) {
+          for (let c = 0; c < COLS; c++) {
+            const x = c * TILE_SIZE;
+            const y = r * TILE_SIZE;
+            const code = tilemap[r][c];
+            const n = floorNoise[r][c];
+
+            if (code === T.WALL) {
+              // Dinding batu gelap dengan variasi nada
+              ctx.fillStyle = n > 0.65 ? '#161d2b' : n > 0.3 ? '#131926' : '#0f141f';
+              ctx.fillRect(x, y, TILE_SIZE + 0.5, TILE_SIZE + 0.5);
+
+              // Garis bevel/highlight tipis di tepi dinding yang menghadap lantai
+              if (r + 1 < ROWS && tilemap[r + 1][c] !== T.WALL) {
+                ctx.fillStyle = '#29354d';
+                ctx.fillRect(x, y + TILE_SIZE - 7, TILE_SIZE, 7);
+                ctx.fillStyle = '#3b4a69';
+                ctx.fillRect(x, y + TILE_SIZE - 8, TILE_SIZE, 2);
+              }
+              if (r - 1 >= 0 && tilemap[r - 1][c] !== T.WALL) {
+                ctx.fillStyle = '#1e273a';
+                ctx.fillRect(x, y, TILE_SIZE, 3);
+              }
+            } else {
+              // Lantai gua berdebu
+              ctx.fillStyle = n > 0.7 ? '#333b4a' : n > 0.35 ? '#2d3544' : '#28303e';
+              ctx.fillRect(x, y, TILE_SIZE + 0.5, TILE_SIZE + 0.5);
+
+              // Tekstur batu kecil / retakan halus
+              if (n > 0.82) {
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.35)';
+                ctx.fillRect(x + 8, y + 12, 6, 4);
+                ctx.fillRect(x + 28, y + 26, 4, 3);
+              } else if (n < 0.14) {
+                ctx.strokeStyle = 'rgba(15, 23, 42, 0.38)';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(x + 10, y + 18);
+                ctx.lineTo(x + 22, y + 24);
+                ctx.lineTo(x + 30, y + 20);
+                ctx.stroke();
+              }
+
+              // Efek sungai bawah tanah di tepi Ruang 3
+              if (streamTiles.has(`${c},${r}`)) {
+                const wave = 0.25 + 0.12 * Math.sin(timeSec * 2.5 + c * 0.8);
+                ctx.fillStyle = `rgba(34, 211, 238, ${wave})`;
+                ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
+              }
+
+              // Titik START
+              if (code === T.START) {
+                ctx.fillStyle = 'rgba(56, 189, 248, 0.18)';
+                ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
+                ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+                ctx.lineWidth = 1.5;
+                ctx.strokeRect(x + 3, y + 3, TILE_SIZE - 6, TILE_SIZE - 6);
+              }
+
+              // Titik KELUAR (Cahaya Permukaan)
+              if (code === T.EXIT) {
+                const pulse = 0.55 + 0.25 * Math.sin(timeSec * 3.2);
+                ctx.fillStyle = `rgba(103, 232, 249, ${pulse * 0.45})`;
+                ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
+                ctx.strokeStyle = `rgba(207, 250, 254, ${pulse})`;
+                ctx.lineWidth = 2;
+                ctx.strokeRect(x + 2, y + 2, TILE_SIZE - 4, TILE_SIZE - 4);
+              }
+
+              // Pilar alami di tengah Ruang 2
+              if (code === T.PILLAR) {
+                ctx.fillStyle = '#1b2436';
+                ctx.beginPath();
+                ctx.roundRect(x + 4, y + 4, TILE_SIZE - 8, TILE_SIZE - 8, 8);
+                ctx.fill();
+                ctx.strokeStyle = '#475569';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+              }
+            }
+          }
+        }
+      }
+
+      function drawDecorations(timeSec) {
+        decorItems.forEach(item => {
+          const cx = (item.c + 0.5) * TILE_SIZE;
+          const cy = (item.r + 0.5) * TILE_SIZE;
+          if (item.type === 'crystal') {
+            const glow = 0.7 + 0.3 * Math.sin(timeSec * 2 + item.c);
+            ctx.save();
+            ctx.fillStyle = item.color;
+            ctx.globalAlpha = glow;
+            ctx.beginPath();
+            ctx.moveTo(cx, cy - 10);
+            ctx.lineTo(cx + 6, cy + 4);
+            ctx.lineTo(cx, cy + 8);
+            ctx.lineTo(cx - 6, cy + 4);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+          } else if (item.type === 'mushroom') {
+            ctx.fillStyle = '#e2e8f0';
+            ctx.fillRect(cx - 1.5, cy + 1, 3, 6);
+            ctx.fillStyle = '#f59e0b';
+            ctx.beginPath();
+            ctx.arc(cx, cy + 1, 5, Math.PI, 0);
+            ctx.fill();
+          }
+        });
+      }
+
+      function drawDoors(timeSec) {
+        doors.forEach(door => {
+          const pulse = 0.65 + 0.35 * Math.sin(timeSec * 3.5);
+          door.tiles.forEach(({ c, r }) => {
+            const x = c * TILE_SIZE;
+            const y = r * TILE_SIZE;
+            if (!door.unlocked) {
+              // Pintu batu terkunci
+              ctx.fillStyle = '#3b2420';
+              ctx.fillRect(x + 2, y + 2, TILE_SIZE - 4, TILE_SIZE - 4);
+              ctx.strokeStyle = `rgba(245, 158, 11, ${pulse})`;
+              ctx.lineWidth = 2.5;
+              ctx.strokeRect(x + 4, y + 4, TILE_SIZE - 8, TILE_SIZE - 8);
+            } else {
+              // Pintu terbuka (bingkai hijau emerald tipis di pinggir)
+              ctx.fillStyle = 'rgba(16, 185, 129, 0.14)';
+              ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
+              ctx.strokeStyle = 'rgba(52, 211, 153, 0.5)';
+              ctx.lineWidth = 1.5;
+              ctx.setLineDash([4, 4]);
+              ctx.strokeRect(x + 2, y + 2, TILE_SIZE - 4, TILE_SIZE - 4);
+              ctx.setLineDash([]);
+            }
+          });
+
+          // Label ID pintu di tengah barrier
+          const lx = (door.center.c + 0.5) * TILE_SIZE;
+          const ly = (door.center.r + 0.5) * TILE_SIZE;
+          ctx.font = '700 11px Inter, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = door.unlocked ? '#6ee7b7' : '#fde68a';
+          ctx.fillText(door.id, lx, ly);
+        });
+      }
+
+      function drawPlayer(timeSec) {
+        const { x, y, walkCycle, radius } = state.player;
+        const bob = Math.sin(walkCycle) * 1.5;
+
+        // Bayangan kaki
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+        ctx.beginPath();
+        ctx.ellipse(x, y + 10, radius * 0.9, radius * 0.45, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Jubah / Badan Karakter
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.arc(x, y + bob, radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#e0f2fe';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Lentera kecil yang dipegang di arah pandang
+        const lx = x + state.player.facingX * 14;
+        const ly = y + bob + state.player.facingY * 14;
+        ctx.fillStyle = '#fbbf24';
+        ctx.beginPath();
+        ctx.arc(lx, ly, 4, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (state.mode === 'blueprint') {
+          const ring = 16 + 3 * Math.sin(timeSec * 4);
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(x, y, ring, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+
+      function drawDarknessOverlay(timeSec, offsetX, offsetY, scale) {
+        // 1. Isi kanvas offscreen dengan kegelapan pekat
+        lightCtx.globalCompositeOperation = 'source-over';
+        lightCtx.clearRect(0, 0, viewW, viewH);
+        lightCtx.fillStyle = 'rgba(4, 6, 12, 0.94)';
+        lightCtx.fillRect(0, 0, viewW, viewH);
+
+        // 2. Lubangi cahaya di sekitar pemain
+        lightCtx.globalCompositeOperation = 'destination-out';
+        const px = offsetX + state.player.x * scale;
+        const py = offsetY + state.player.y * scale;
+
+        let flicker = Math.sin(timeSec * 3.1) * 5 + Math.sin(timeSec * 7.3) * 2;
+        let dimFactor = 1;
+        if (state.flickerTimer > 0) {
+          dimFactor = 0.52 + 0.25 * Math.sin(timeSec * 45);
+        }
+        const radius = Math.max(55, (state.lightRadius + flicker) * dimFactor);
+
+        const grad = lightCtx.createRadialGradient(px, py, radius * 0.14, px, py, radius);
+        grad.addColorStop(0, 'rgba(0,0,0,1)');
+        grad.addColorStop(0.55, 'rgba(0,0,0,0.88)');
+        grad.addColorStop(1, 'rgba(0,0,0,0)');
+        lightCtx.fillStyle = grad;
+        lightCtx.beginPath();
+        lightCtx.arc(px, py, radius, 0, Math.PI * 2);
+        lightCtx.fill();
+
+        // 3. Pendar cahaya lembut dari pintu (visual cue di dalam gelap)
+        doors.forEach(door => {
+          const dx = offsetX + (door.center.c + 0.5) * TILE_SIZE * scale;
+          const dy = offsetY + (door.center.r + 0.5) * TILE_SIZE * scale;
+          const dRad = (door.unlocked ? 58 : 48) * scale + Math.sin(timeSec * 2.8) * 6;
+          const dg = lightCtx.createRadialGradient(dx, dy, 4, dx, dy, dRad);
+          dg.addColorStop(0, door.unlocked ? 'rgba(0,0,0,0.65)' : 'rgba(0,0,0,0.55)');
+          dg.addColorStop(1, 'rgba(0,0,0,0)');
+          lightCtx.fillStyle = dg;
+          lightCtx.beginPath();
+          lightCtx.arc(dx, dy, dRad, 0, Math.PI * 2);
+          lightCtx.fill();
+        });
+
+        // 4. Pendar lembut di pintu KELUAR
+        const ex = offsetX + 45.5 * TILE_SIZE * scale;
+        const ey = offsetY + 20.5 * TILE_SIZE * scale;
+        const eRad = 78 * scale;
+        const eg = lightCtx.createRadialGradient(ex, ey, 6, ex, ey, eRad);
+        eg.addColorStop(0, 'rgba(0,0,0,0.82)');
+        eg.addColorStop(1, 'rgba(0,0,0,0)');
+        lightCtx.fillStyle = eg;
+        lightCtx.beginPath();
+        lightCtx.arc(ex, ey, eRad, 0, Math.PI * 2);
+        lightCtx.fill();
+
+        // Tempelkan layer kegelapan ke kanvas utama
+        ctx.drawImage(lightCanvas, 0, 0);
+      }
+
+      function drawFloatingPrompt(offsetX, offsetY, scale) {
+        if (!state.nearbyDoor || state.activeDoor) return;
+        const d = state.nearbyDoor;
+        const sx = offsetX + (d.center.c + 0.5) * TILE_SIZE * scale;
+        const sy = offsetY + (d.center.r - 0.65) * TILE_SIZE * scale;
+
+        const text = `[E] Periksa Pintu ${d.id}`;
+        ctx.font = '700 12px Inter, sans-serif';
+        const tw = ctx.measureText(text).width;
+        const pw = tw + 20;
+        const ph = 26;
+
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+        ctx.strokeStyle = 'rgba(245, 158, 11, 0.9)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(sx - pw / 2, sy - ph / 2, pw, ph, 8);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#fde68a';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(text, sx, sy);
+      }
+
+      function drawBlueprintGrid() {
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+        ctx.lineWidth = 1;
+        for (let c = 0; c <= COLS; c++) {
+          ctx.beginPath();
+          ctx.moveTo(c * TILE_SIZE, 0);
+          ctx.lineTo(c * TILE_SIZE, ROWS * TILE_SIZE);
+          ctx.stroke();
+        }
+        for (let r = 0; r <= ROWS; r++) {
+          ctx.beginPath();
+          ctx.moveTo(0, r * TILE_SIZE);
+          ctx.lineTo(COLS * TILE_SIZE, r * TILE_SIZE);
+          ctx.stroke();
+        }
+      }
+
+      function drawBlueprintOverlays() {
+        // Garis alur progres putus-putus (Start -> B1 -> B2 -> B3 -> B4 -> Exit)
+        const waypoints = [
+          [4.5, 24.5], [14.5, 24], [18.5, 23.5], [22.5, 23.5],
+          [22.5, 16.5], [24.5, 16.5], [24.5, 10.5], [24.5, 7.5],
+          [35.5, 7.5], [37.5, 13.5], [38.5, 20.5], [43.5, 20.5], [45.5, 20.5]
+        ];
+        ctx.save();
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+        ctx.lineWidth = 4;
+        ctx.setLineDash([12, 10]);
+        ctx.beginPath();
+        waypoints.forEach(([c, r], i) => {
+          const px = c * TILE_SIZE;
+          const py = r * TILE_SIZE;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        });
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+
+        // Label ruangan
+        ROOMS.forEach(room => {
+          const cx = (room.x + room.w / 2) * TILE_SIZE;
+          const cy = (room.y + room.h / 2) * TILE_SIZE;
+          ctx.font = '800 22px Inter, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.65)';
+          ctx.fillText(room.short, cx + 2, cy + 2);
+          ctx.fillStyle = room.id === 'exit' ? '#67e8f9' : room.id === 'start' ? '#7dd3fc' : 'rgba(241, 245, 249, 0.85)';
+          ctx.fillText(room.short, cx, cy);
+        });
+      }
+
+      // =========================================================
+      // 7. MODAL PINTU MATEMATIKA (B1 - B4)
+      // =========================================================
+      const doorModal = document.getElementById('doorModal');
+      const modalBadge = document.getElementById('modalBadge');
+      const modalTitle = document.getElementById('modalTitle');
+      const modalFn = document.getElementById('modalFn');
+      const modalProblemBody = document.getElementById('modalProblemBody');
+      const modalInputs = document.getElementById('modalInputs');
+      const modalFeedback = document.getElementById('modalFeedback');
+
+      function openDoorModal(door) {
+        if (!door || door.unlocked) return;
+        state.activeDoor = door;
+        modalBadge.textContent = `Pintu ${door.id}`;
+        modalTitle.textContent = door.title;
+        modalFn.textContent = door.fnName;
+        modalProblemBody.innerHTML = door.problemHtml;
+
+        modalFeedback.classList.add('hidden');
+        modalInputs.innerHTML = '';
+        modalInputs.className = door.inputs.length === 1 ? 'grid grid-cols-1 gap-2' : door.inputs.length === 2 ? 'grid grid-cols-2 gap-2.5' : 'grid grid-cols-3 gap-2';
+
+        door.inputs.forEach(inp => {
+          const wrap = document.createElement('div');
+          wrap.innerHTML = `
+            <label for="inp_${inp.id}" class="mb-1 block font-mono-code text-xs font-semibold text-slate-300">${inp.label}</label>
+            <input id="inp_${inp.id}" type="text" inputmode="text" placeholder="${inp.placeholder}"
+              class="w-full rounded-xl border border-slate-600 bg-slate-950 px-3 py-2 font-mono-code text-sm text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none" />
+          `;
+          modalInputs.appendChild(wrap);
+        });
+
+        doorModal.classList.remove('hidden');
+        doorModal.classList.add('flex');
+        const firstInput = modalInputs.querySelector('input');
+        if (firstInput) setTimeout(() => firstInput.focus(), 50);
+      }
+
+      function closeDoorModal() {
+        state.activeDoor = null;
+        doorModal.classList.add('hidden');
+        doorModal.classList.remove('flex');
+      }
+
+      function unlockDoor(door, msg) {
+        door.unlocked = true;
+        updateHudProgress();
+        showToast(msg || `Pintu ${door.id} terbuka!`);
+        closeDoorModal();
+      }
+
+      document.getElementById('closeDoorModal').addEventListener('click', closeDoorModal);
+
+      document.getElementById('btnForceUnlock').addEventListener('click', () => {
+        if (!state.activeDoor) return;
+        unlockDoor(state.activeDoor, `Pintu ${state.activeDoor.id} dibuka paksa (Tes Map)`);
+      });
+
+      document.getElementById('doorForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (!state.activeDoor) return;
+        const vals = {};
+        state.activeDoor.inputs.forEach(inp => {
+          vals[inp.id] = document.getElementById(`inp_${inp.id}`).value;
+        });
+        const res = state.activeDoor.validate(vals);
+        if (res.ok) {
+          modalFeedback.className = 'rounded-xl border border-emerald-500/50 bg-emerald-500/15 px-3 py-2 text-xs font-medium text-emerald-300';
+          modalFeedback.textContent = res.msg;
+          modalFeedback.classList.remove('hidden');
+          const d = state.activeDoor;
+          setTimeout(() => unlockDoor(d, res.msg), 750);
+        } else {
+          modalFeedback.className = 'rounded-xl border border-rose-500/50 bg-rose-500/15 px-3 py-2 text-xs font-medium text-rose-300';
+          modalFeedback.textContent = res.msg;
+          modalFeedback.classList.remove('hidden');
+          // Efek atmosferik: cahaya pemain berkedip redup 0.65 detik
+          state.flickerTimer = 0.65;
+        }
+      });
+
+      // =========================================================
+      // 8. EXPORT DATA MAP (ARRAY 2D & JSON)
+      // =========================================================
+      let exportTab = 'array';
+      const exportModal = document.getElementById('exportModal');
+      const exportContent = document.getElementById('exportContent');
+
+      function getArrayText() {
+        return '[\n' + tilemap.map(row => '  [' + row.join(', ') + ']').join(',\n') + '\n]';
+      }
+
+      function getJsonText() {
+        const meta = {
+          width: COLS,
+          height: ROWS,
+          tileSize: TILE_SIZE,
+          spawn: { col: 4, row: 24 },
+          exit: { col: 45, row: 20 },
+          rooms: ROOMS,
+          doors: doors.map(d => ({
+            id: d.id,
+            tileCode: d.tileCode,
+            fnName: d.fnName,
+            tiles: d.tiles,
+            unlocked: d.unlocked
+          }))
+        };
+        return JSON.stringify(meta, null, 2);
+      }
+
+      function renderExportContent() {
+        exportContent.textContent = exportTab === 'array' ? getArrayText() : getJsonText();
+      }
+
+      document.getElementById('btnExport').addEventListener('click', () => {
+        renderExportContent();
+        exportModal.classList.remove('hidden');
+        exportModal.classList.add('flex');
+      });
+      document.getElementById('closeExportModal').addEventListener('click', () => {
+        exportModal.classList.add('hidden');
+        exportModal.classList.remove('flex');
+      });
+      document.getElementById('tabArray').addEventListener('click', () => {
+        exportTab = 'array';
+        document.getElementById('tabArray').className = 'rounded-lg bg-indigo-600 px-3 py-1 text-xs font-semibold text-white';
+        document.getElementById('tabJson').className = 'rounded-lg bg-slate-800 px-3 py-1 text-xs font-semibold text-slate-300 hover:bg-slate-700';
+        renderExportContent();
+      });
+      document.getElementById('tabJson').addEventListener('click', () => {
+        exportTab = 'json';
+        document.getElementById('tabJson').className = 'rounded-lg bg-indigo-600 px-3 py-1 text-xs font-semibold text-white';
+        document.getElementById('tabArray').className = 'rounded-lg bg-slate-800 px-3 py-1 text-xs font-semibold text-slate-300 hover:bg-slate-700';
+        renderExportContent();
+      });
+
+      function copyText(text, label) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          showToast(`${label} berhasil disalin!`);
+        } catch {
+          showToast(`Gagal menyalin ${label}`);
+        }
+        document.body.removeChild(ta);
+      }
+
+      document.getElementById('btnCopyArray').addEventListener('click', () => copyText(getArrayText(), 'Array 2D'));
+      document.getElementById('btnCopyJson').addEventListener('click', () => copyText(getJsonText(), 'JSON Metadata'));
+
+      // =========================================================
+      // 9. KONTROL HUD, TOGGLE MODE, & KEYBOARD
+      // =========================================================
+      function updateHudProgress() {
+        const count = doors.filter(d => d.unlocked).length;
+        document.getElementById('hudProgress').textContent = `${count}/${doors.length} Pintu`;
+      }
+
+      let toastTimer = null;
+      function showToast(msg) {
+        const el = document.getElementById('toast');
+        el.textContent = msg;
+        el.classList.remove('opacity-0');
+        el.classList.add('opacity-100');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          el.classList.remove('opacity-100');
+          el.classList.add('opacity-0');
+        }, 2400);
+      }
+
+      function setMode(mode) {
+        state.mode = mode;
+        const label = document.getElementById('modeLabel');
+        const gridBtn = document.getElementById('btnGridToggle');
+        const lightPill = document.getElementById('lightControlPill');
+        if (mode === 'blueprint') {
+          label.textContent = 'Mode Gelap';
+          gridBtn.classList.remove('hidden');
+          gridBtn.classList.add('flex');
+          lightPill.classList.add('hidden');
+        } else {
+          label.textContent = 'Full Map';
+          gridBtn.classList.add('hidden');
+          gridBtn.classList.remove('flex');
+          lightPill.classList.remove('hidden');
+        }
+      }
+
+      document.getElementById('btnToggleMode').addEventListener('click', () => {
+        setMode(state.mode === 'play' ? 'blueprint' : 'play');
+      });
+
+      document.getElementById('btnGridToggle').addEventListener('click', (e) => {
+        state.showGrid = !state.showGrid;
+        e.currentTarget.classList.toggle('border-indigo-400', state.showGrid);
+        e.currentTarget.classList.toggle('text-indigo-300', state.showGrid);
+      });
+
+      document.getElementById('btnReset').addEventListener('click', resetGame);
+      document.getElementById('btnWinReplay').addEventListener('click', resetGame);
+      document.getElementById('btnWinBlueprint').addEventListener('click', () => {
+        document.getElementById('winModal').classList.add('hidden');
+        document.getElementById('winModal').classList.remove('flex');
+        setMode('blueprint');
+      });
+
+      const slider = document.getElementById('lightRadiusSlider');
+      slider.addEventListener('input', () => {
+        state.lightRadius = Number(slider.value);
+        document.getElementById('lightRadiusValue').textContent = `${state.lightRadius}px`;
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+          if (!state.activeDoor && exportModal.classList.contains('hidden')) {
+            e.preventDefault();
+          }
+        }
+        keys[e.code] = true;
+
+        if ((e.code === 'KeyE' || e.code === 'Space') && state.mode === 'play' && !state.activeDoor && state.nearbyDoor) {
+          openDoorModal(state.nearbyDoor);
+        } else if (e.code === 'Escape') {
+          if (state.activeDoor) closeDoorModal();
+          else if (!exportModal.classList.contains('hidden')) {
+            exportModal.classList.add('hidden');
+            exportModal.classList.remove('flex');
+          }
+        }
+      });
+
+      window.addEventListener('keyup', (e) => {
+        keys[e.code] = false;
+      });
+
+      // Kontrol D-Pad Mobile
+      document.querySelectorAll('.dpad-btn').forEach(btn => {
+        const dir = btn.dataset.dir;
+        const press = (e) => { e.preventDefault(); touchDir[dir] = true; };
+        const release = (e) => { e.preventDefault(); touchDir[dir] = false; };
+        btn.addEventListener('touchstart', press, { passive: false });
+        btn.addEventListener('touchend', release, { passive: false });
+        btn.addEventListener('touchcancel', release, { passive: false });
+        btn.addEventListener('mousedown', press);
+        btn.addEventListener('mouseup', release);
+        btn.addEventListener('mouseleave', release);
+      });
+
+      document.getElementById('mobileInteractBtn').addEventListener('click', () => {
+        if (state.nearbyDoor && !state.activeDoor) openDoorModal(state.nearbyDoor);
+      });
+
+      // =========================================================
+      // 10. GAME LOOP UTAMA
+      // =========================================================
+      let lastTime = 0;
+      function loop(now) {
+        const dt = Math.min((now - lastTime) / 1000, 0.05);
+        lastTime = now;
+
+        if (state.flickerTimer > 0) {
+          state.flickerTimer = Math.max(0, state.flickerTimer - dt);
+        }
+
+        updatePlayer(dt);
+        render(now / 1000);
+        requestAnimationFrame(loop);
+      }
+
+      // Inisialisasi awal
+      window.onload = () => {
+        resetGame();
+        lastTime = performance.now();
+        requestAnimationFrame(loop);
+      };
+    })();
+  </script>
+</body>
+</html>
