@@ -23,6 +23,7 @@ use tokio::sync::Semaphore;
 use tower_http::services::ServeDir;
 
 mod lab;
+mod mecha;
 mod tower;
 
 const SESSION_COOKIE: &str = "vector_valley_session_sprint03_student";
@@ -47,7 +48,7 @@ struct Credentials {
     password: String,
 }
 
-#[derive(Serialize)]
+#[derive(Debug, Serialize)]
 struct ErrorResponse {
     error: &'static str,
 }
@@ -167,6 +168,10 @@ fn migrate_schema(conn: &mut Connection) -> rusqlite::Result<()> {
             "06_tower_summit.sql",
             include_str!("../../migrations/06_tower_summit.sql"),
         ),
+        (
+            "07_mecha_progress.sql",
+            include_str!("../../migrations/07_mecha_progress.sql"),
+        ),
     ] {
         let applied = tx.query_row(
             "SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE name = ?1)",
@@ -204,6 +209,11 @@ async fn main() {
         .route("/api/battle-logs", get(battle_logs))
         .route("/api/mecha/save", post(save_mecha_run))
         .route("/api/mecha/leaderboard", get(mecha_leaderboard))
+        .route(
+            "/api/mecha/progress",
+            get(mecha::get_progress).post(mecha::save_progress),
+        )
+        .route("/api/mecha/progress/reset", post(mecha::reset_progress))
         .route("/api/lab", post(lab::lab_attempt).get(lab::lab_state))
         .route("/api/tower", post(tower::tower_attempt).get(tower::tower_state))
         .fallback_service(ServeDir::new(&public_dir))
