@@ -1,4 +1,4 @@
-export const VIEW_W = 1056;
+﻿export const VIEW_W = 1056;
 export const VIEW_H = 594;
 export const TILE_PX = 48;
 export const MAP_COLS = 64;
@@ -77,6 +77,7 @@ export class StationRenderer {
     this.breachTiles = [];
     this.gateTiles = [];
     this.mapAscii = [];
+    this.wallCanvas = null;
     this.popups = [];
     this.shake = 0;
   }
@@ -101,6 +102,200 @@ export class StationRenderer {
         }
       }
     }
+    this.buildWallLayer(asciiRows);
+  }
+
+  buildWallLayer(asciiRows) {
+    if (!asciiRows || !asciiRows.length) {
+      this.wallCanvas = null;
+      return;
+    }
+    const rows = asciiRows.length;
+    const cols = asciiRows[0].length;
+    const canvas = document.createElement('canvas');
+    canvas.width = cols * TILE_PX;
+    canvas.height = rows * TILE_PX;
+    const ctx = canvas.getContext('2d');
+    const s = TILE_PX;
+
+    const chAt = (c, r) => {
+      if (r < 0 || c < 0 || r >= rows || c >= cols) return ' ';
+      return asciiRows[r][c] || ' ';
+    };
+    const isWall = (c, r) => chAt(c, r) === '#';
+    const isFloor = (c, r) => {
+      const ch = chAt(c, r);
+      return ch === '.' || ch === '~' || ch === 'G';
+    };
+
+    // Pass 1: Drop shadows cast by raised walls onto adjacent floor tiles
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        if (!isWall(c, r)) continue;
+        const x = c * s;
+        const y = r * s;
+
+        if (isFloor(c, r + 1)) {
+          const sg = ctx.createLinearGradient(0, y + s, 0, y + s + 16);
+          sg.addColorStop(0, 'rgba(2, 6, 23, 0.68)');
+          sg.addColorStop(1, 'rgba(2, 6, 23, 0)');
+          ctx.fillStyle = sg;
+          ctx.fillRect(x, y + s, s, 16);
+        }
+        if (isFloor(c + 1, r)) {
+          const sg = ctx.createLinearGradient(x + s, 0, x + s + 10, 0);
+          sg.addColorStop(0, 'rgba(2, 6, 23, 0.48)');
+          sg.addColorStop(1, 'rgba(2, 6, 23, 0)');
+          ctx.fillStyle = sg;
+          ctx.fillRect(x + s, y, 10, s);
+        }
+        if (isFloor(c - 1, r)) {
+          const sg = ctx.createLinearGradient(x, 0, x - 6, 0);
+          sg.addColorStop(0, 'rgba(2, 6, 23, 0.32)');
+          sg.addColorStop(1, 'rgba(2, 6, 23, 0)');
+          ctx.fillStyle = sg;
+          ctx.fillRect(x - 6, y, 6, s);
+        }
+        if (isFloor(c, r - 1)) {
+          const sg = ctx.createLinearGradient(0, y, 0, y - 6);
+          sg.addColorStop(0, 'rgba(2, 6, 23, 0.32)');
+          sg.addColorStop(1, 'rgba(2, 6, 23, 0)');
+          ctx.fillStyle = sg;
+          ctx.fillRect(x, y - 6, s, 6);
+        }
+      }
+    }
+
+    // Pass 2: Raised 2.5D sci-fi bulkhead walls (seamless connected silhouettes)
+    const capH = 26;
+    const faceH = s - capH;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        if (!isWall(c, r)) continue;
+        const x = c * s;
+        const y = r * s;
+        const n = isWall(c, r - 1);
+        const so = isWall(c, r + 1);
+        const w = isWall(c - 1, r);
+        const e = isWall(c + 1, r);
+
+        if (!so) {
+          const floorSouth = isFloor(c, r + 1);
+
+          // Top armor cap
+          const tg = ctx.createLinearGradient(0, y, 0, y + capH);
+          tg.addColorStop(0, '#475569');
+          tg.addColorStop(1, '#334155');
+          ctx.fillStyle = tg;
+          ctx.fillRect(x, y, s, capH);
+
+          // Inner recessed armor panel on top cap
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.28)';
+          ctx.fillRect(x + 5, y + 6, s - 10, capH - 12);
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(x + 5.5, y + 6.5, s - 11, capH - 13);
+
+          // Rivets
+          ctx.fillStyle = 'rgba(203, 213, 225, 0.35)';
+          ctx.fillRect(x + 7, y + 8, 2, 2);
+          ctx.fillRect(x + s - 9, y + 8, 2, 2);
+
+          // Vertical south-facing front wall face (gives unmistakable 3D wall height)
+          const fy = y + capH;
+          const fg = ctx.createLinearGradient(0, fy, 0, fy + faceH);
+          fg.addColorStop(0, '#1e293b');
+          fg.addColorStop(0.55, '#111827');
+          fg.addColorStop(1, '#090f1d');
+          ctx.fillStyle = fg;
+          ctx.fillRect(x, fy, s, faceH);
+
+          // Structural vertical steel ribs on wall face
+          for (let rx = 8; rx < s - 4; rx += 12) {
+            ctx.fillStyle = 'rgba(2, 6, 23, 0.55)';
+            ctx.fillRect(x + rx, fy + 2, 2, faceH - 4);
+            ctx.fillStyle = 'rgba(100, 116, 139, 0.25)';
+            ctx.fillRect(x + rx + 2, fy + 2, 1, faceH - 4);
+          }
+
+          // Mid-rail horizontal band
+          ctx.fillStyle = floorSouth ? 'rgba(56, 189, 248, 0.22)' : 'rgba(100, 116, 139, 0.22)';
+          ctx.fillRect(x, fy + 9, s, 3);
+
+          // Subtle amber marker on walls directly facing a room/corridor
+          if (floorSouth && (c + r) % 3 === 0) {
+            ctx.fillStyle = 'rgba(250, 204, 21, 0.55)';
+            ctx.fillRect(x + 16, fy + 9, 16, 2);
+          }
+
+          // Crisp roof-edge lip catching overhead light
+          ctx.fillStyle = floorSouth ? '#7dd3fc' : '#94a3b8';
+          ctx.globalAlpha = floorSouth ? 0.65 : 0.45;
+          ctx.fillRect(x, fy - 2, s, 2);
+          ctx.globalAlpha = 1;
+
+          // Dark grounding baseboard
+          ctx.fillStyle = '#020617';
+          ctx.fillRect(x, y + s - 2, s, 2);
+        } else {
+          // Solid interior/connected wall roof cap
+          const tg = ctx.createLinearGradient(0, y, 0, y + s);
+          tg.addColorStop(0, '#364359');
+          tg.addColorStop(1, '#263246');
+          ctx.fillStyle = tg;
+          ctx.fillRect(x, y, s, s);
+
+          // Subtle diagonal armor hatch so solid walls never look like flat floor tiles
+          ctx.strokeStyle = 'rgba(15, 23, 42, 0.34)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(x + 6, y + 6);
+          ctx.lineTo(x + s - 6, y + s - 6);
+          ctx.moveTo(x + s - 6, y + 6);
+          ctx.lineTo(x + 6, y + s - 6);
+          ctx.stroke();
+
+          // Recessed center plate
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.2)';
+          ctx.fillRect(x + 8, y + 8, s - 16, s - 16);
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(x + 8.5, y + 8.5, s - 17, s - 17);
+        }
+
+        // Exposed perimeter bevel edges (merge adjacent wall tiles seamlessly!)
+        if (!n) {
+          const floorNorth = isFloor(c, r - 1);
+          ctx.fillStyle = floorNorth ? '#bae6fd' : '#cbd5e1';
+          ctx.globalAlpha = floorNorth ? 0.72 : 0.48;
+          ctx.fillRect(x, y, s, 3);
+          ctx.globalAlpha = 1;
+        }
+        if (!w) {
+          const floorWest = isFloor(c - 1, r);
+          ctx.fillStyle = floorWest ? '#7dd3fc' : '#94a3b8';
+          ctx.globalAlpha = floorWest ? 0.6 : 0.4;
+          ctx.fillRect(x, y, 3, s);
+          ctx.globalAlpha = 1;
+        }
+        if (!e) {
+          const floorEast = isFloor(c + 1, r);
+          ctx.fillStyle = '#0f172a';
+          ctx.fillRect(x + s - 2, y, 2, s);
+          ctx.fillStyle = floorEast ? '#7dd3fc' : '#64748b';
+          ctx.globalAlpha = floorEast ? 0.55 : 0.35;
+          ctx.fillRect(x + s - 4, y, 2, s);
+          ctx.globalAlpha = 1;
+        }
+
+        // Soft interior seam between adjacent wall blocks for subtle modular look
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.22)';
+        if (e) ctx.fillRect(x + s - 1, y, 1, so ? s : capH);
+        if (so) ctx.fillRect(x, y + s - 1, s, 1);
+      }
+    }
+
+    this.wallCanvas = canvas;
   }
 
   addPopup(x, y, text, color = '#facc15') {
@@ -144,6 +339,11 @@ export class StationRenderer {
     } else {
       ctx.fillStyle = '#060a13';
       ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+    }
+
+    // 1b. High-clarity 2.5D raised bulkhead walls aligned with collision map
+    if (this.wallCanvas) {
+      ctx.drawImage(this.wallCanvas, 0, 0);
     }
 
     // 2. Animated Oil Sheen, Void Breach Swirls & Wind Suction
@@ -813,9 +1013,9 @@ export class StationRenderer {
       const row = this.mapAscii[r];
       for (let c = 0; c < MAP_COLS; c++) {
         const ch = row[c];
-        if (ch === '.') m.fillStyle = '#253248';
+        if (ch === '.') m.fillStyle = '#1e293b';
         else if (ch === '~') m.fillStyle = '#854d0e';
-        else if (ch === '#') m.fillStyle = '#475569';
+        else if (ch === '#') m.fillStyle = '#94a3b8';
         else if (ch === 'G') m.fillStyle = snap.gate_open ? '#22c55e' : '#ef4444';
         else continue;
         m.fillRect(c * s, r * s, s, s);
