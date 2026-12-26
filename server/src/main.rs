@@ -7,6 +7,7 @@ use argon2::{
 use axum::{
     extract::State,
     http::{header, HeaderMap, HeaderValue, StatusCode},
+    middleware,
     routing::{get, post},
     Json, Router,
 };
@@ -207,6 +208,12 @@ async fn main() {
         .route("/api/lab", post(lab::lab_attempt).get(lab::lab_state))
         .route("/api/tower", post(tower::tower_attempt).get(tower::tower_state))
         .fallback_service(ServeDir::new(&public_dir))
+        .layer(middleware::map_response(|mut res: axum::response::Response| async move {
+            res.headers_mut().entry(header::CACHE_CONTROL).or_insert(
+                HeaderValue::from_static("no-cache, must-revalidate"),
+            );
+            res
+        }))
         .with_state(Arc::new(AppState {
             db: Mutex::new(conn),
             sessions: Mutex::new(HashMap::new()),
