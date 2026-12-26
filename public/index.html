@@ -47,7 +47,8 @@ button.danger{background:#991b1b;border-color:#f87171;color:#fff;font-weight:700
 .hero-art{
   position:relative;
   min-height:22rem;
-  background:linear-gradient(180deg,#08102080,#060a13ee),url('sprites/station-map.jpg') center/cover;
+  background:linear-gradient(180deg,#08102080,#060a13ee),url('sprites/station-map-crisp.png?v=2') center/cover;
+  image-rendering:pixelated;
   padding:1.6rem;
   display:flex;
   flex-direction:column;
@@ -87,7 +88,7 @@ button.danger{background:#991b1b;border-color:#f87171;color:#fff;font-weight:700
   position:relative;background:#03060d;border:1px solid var(--border);border-radius:.75rem;overflow:hidden;
   box-shadow:0 16px 40px #0008;
 }
-#game-canvas{display:block;width:100%;height:auto;aspect-ratio:16/9;outline:none}
+#game-canvas{display:block;width:100%;height:auto;aspect-ratio:16/9;outline:none;image-rendering:pixelated;image-rendering:crisp-edges}
 .status-strip{
   display:flex;flex-wrap:wrap;justify-content:space-between;gap:.5rem;align-items:center;
   background:#0a1120;border-top:1px solid var(--border);padding:.5rem .75rem;font-size:.85rem;
@@ -176,6 +177,7 @@ button.danger{background:#991b1b;border-color:#f87171;color:#fff;font-weight:700
 <div id="game-shell" hidden>
   <header class="hud-top">
     <div class="bars">
+      <img src="sprites/chars/mecha_portrait.png" alt="Mecha Pilot" style="width:44px;height:44px;border-radius:.5rem;border:1px solid var(--cyan);background:#091120;image-rendering:pixelated;object-fit:contain;padding:2px">
       <div class="bar-group">
         <div class="bar-label"><span>DURABILITY (HP)</span><span id="hp-text">100 / 100</span></div>
         <div class="track"><div id="hp-bar" class="fill hp" style="width:100%"></div></div>
@@ -300,6 +302,6 @@ button.danger{background:#991b1b;border-color:#f87171;color:#fff;font-weight:700
   </div>
 </div>
 
-<script type="module" src="./game.js"></script>
+<script type="module" src="./game.js?v=2"></script>
 </body>
 </html>

@@ -1,6 +1,6 @@
-export const VIEW_W = 960;
-export const VIEW_H = 540;
-export const TILE_PX = 42;
+export const VIEW_W = 1056;
+export const VIEW_H = 594;
+export const TILE_PX = 48;
 export const MAP_COLS = 64;
 export const MAP_ROWS = 36;
 export const WORLD_W = MAP_COLS * TILE_PX;
@@ -15,21 +15,62 @@ const STATE_COLOR = {
   alert: '#ef4444',
 };
 
+function loadSprite(src) {
+  const img = new Image();
+  img.ready = false;
+  img.onload = () => {
+    img.ready = true;
+  };
+  img.src = src.includes('?') ? src : `${src}?v=2`;
+  return img;
+}
+
 export class StationRenderer {
   constructor(canvas, minimapCanvas) {
     this.canvas = canvas;
     this.canvas.width = VIEW_W;
     this.canvas.height = VIEW_H;
     this.ctx = canvas.getContext('2d');
+    this.ctx.imageSmoothingEnabled = false;
 
     this.minimap = minimapCanvas;
     this.mctx = minimapCanvas ? minimapCanvas.getContext('2d') : null;
 
-    this.mapImg = new Image();
-    this.mapImg.src = './sprites/station-map.jpg';
-    this.mapReady = false;
-    this.mapImg.onload = () => {
-      this.mapReady = true;
+    // Crisp native 1:1 (64x36 tiles @ 48px = 3072x1728) lossless PNG map
+    // built from public/sprites/tiles + tiles_hd + props
+    this.mapImg = loadSprite('./sprites/station-map-crisp.png');
+
+    // Sprites extracted from pixel-mecha-alien-clean.png & tileset_transparent.png
+    this.sprites = {
+      mechaIdle: [
+        loadSprite('./sprites/chars/mecha_idle_0.png'),
+        loadSprite('./sprites/chars/mecha_idle_1.png'),
+      ],
+      mechaWalkDown: [
+        loadSprite('./sprites/chars/mecha_walk_down_0.png'),
+        loadSprite('./sprites/chars/mecha_walk_down_1.png'),
+        loadSprite('./sprites/chars/mecha_walk_down_2.png'),
+      ],
+      mechaWalkRight: [
+        loadSprite('./sprites/chars/mecha_walk_right_0.png'),
+        loadSprite('./sprites/chars/mecha_walk_right_1.png'),
+        loadSprite('./sprites/chars/mecha_walk_right_2.png'),
+      ],
+      mechaAttack: [
+        loadSprite('./sprites/chars/mecha_attack_0.png'),
+        loadSprite('./sprites/chars/mecha_attack_1.png'),
+      ],
+      mechaSlash: loadSprite('./sprites/chars/mecha_slash.png'),
+      bossIdle: loadSprite('./sprites/chars/boss_idle.png'),
+      bossStand: loadSprite('./sprites/chars/boss_stand.png'),
+      bossCrouch: loadSprite('./sprites/chars/boss_crouch.png'),
+      bossHeavy: loadSprite('./sprites/chars/boss_heavy.png'),
+      drone: loadSprite('./sprites/props/drone.png'),
+      turret: loadSprite('./sprites/props/turret.png'),
+      cipher: loadSprite('./sprites/props/cipher_crystal.png'),
+      gateClosed: loadSprite('./sprites/tiles_hd/gate_closed.png'),
+      gateOpen: loadSprite('./sprites/tiles_hd/gate_open.png'),
+      portal: loadSprite('./sprites/props/portal_gate.png'),
     };
 
     this.oilTiles = [];
@@ -38,6 +79,10 @@ export class StationRenderer {
     this.mapAscii = [];
     this.popups = [];
     this.shake = 0;
+  }
+
+  get mapReady() {
+    return Boolean(this.mapImg && this.mapImg.ready);
   }
 
   setMapAscii(asciiRows) {
@@ -71,18 +116,19 @@ export class StationRenderer {
     const py = player.pos.y * TILE_PX;
     const cx = Math.min(Math.max(px - VIEW_W / 2, 0), WORLD_W - VIEW_W);
     const cy = Math.min(Math.max(py - VIEW_H / 2, 0), WORLD_H - VIEW_H);
-    return { cx, cy };
+    return { cx: Math.round(cx), cy: Math.round(cy) };
   }
 
   render(snap, timeMs, dt) {
     const ctx = this.ctx;
+    ctx.imageSmoothingEnabled = false;
     const { cx, cy } = this.cameraFor(snap.player);
 
     let sx = 0;
     let sy = 0;
     if (this.shake > 0.2) {
-      sx = (Math.random() - 0.5) * this.shake;
-      sy = (Math.random() - 0.5) * this.shake;
+      sx = Math.round((Math.random() - 0.5) * this.shake);
+      sy = Math.round((Math.random() - 0.5) * this.shake);
       this.shake *= Math.exp(-10 * dt);
     } else {
       this.shake = 0;
@@ -92,11 +138,11 @@ export class StationRenderer {
     ctx.save();
     ctx.translate(-cx + sx, -cy + sy);
 
-    // 1. Station Map Background
+    // 1. Crisp Tile-Built Station Map (native 1:1 pixel ratio)
     if (this.mapReady) {
       ctx.drawImage(this.mapImg, 0, 0, WORLD_W, WORLD_H);
     } else {
-      ctx.fillStyle = '#0b101b';
+      ctx.fillStyle = '#060a13';
       ctx.fillRect(0, 0, WORLD_W, WORLD_H);
     }
 
@@ -132,17 +178,17 @@ export class StationRenderer {
   }
 
   drawEnvironmentEffects(ctx, timeMs, snap) {
-    // Oil shimmer
+    // Subtle oil specular shimmer over the baked organic oil pools
     for (const { c, r } of this.oilTiles) {
-      const pulse = 0.14 + 0.08 * Math.sin(timeMs / 420 + c + r);
+      const pulse = 0.08 + 0.07 * Math.sin(timeMs / 480 + c * 0.9 + r * 1.1);
       ctx.fillStyle = `rgba(250, 204, 21, ${pulse.toFixed(3)})`;
       ctx.beginPath();
       ctx.ellipse(
         (c + 0.5) * TILE_PX,
         (r + 0.5) * TILE_PX,
-        TILE_PX * 0.42,
-        TILE_PX * 0.3,
-        0.3,
+        TILE_PX * 0.34,
+        TILE_PX * 0.22,
+        0.25,
         0,
         Math.PI * 2
       );
@@ -154,21 +200,20 @@ export class StationRenderer {
       const x = (c + 0.5) * TILE_PX;
       const y = (r + 0.5) * TILE_PX;
       const ang = (timeMs / 900 + c * 0.7 + r * 0.5) % (Math.PI * 2);
-      ctx.strokeStyle = 'rgba(168, 85, 247, 0.38)';
+      ctx.strokeStyle = 'rgba(168, 85, 247, 0.34)';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.arc(x, y, TILE_PX * 0.32, ang, ang + Math.PI * 1.15);
+      ctx.arc(x, y, TILE_PX * 0.3, ang, ang + Math.PI * 1.15);
       ctx.stroke();
     }
 
-    // Void wind suction zones (animated inward streamlines & shrinking rings)
+    // Void wind suction zones
     if (snap && snap.wind_zones) {
       for (const zone of snap.wind_zones) {
         const cx = zone.center.x * TILE_PX;
         const cy = zone.center.y * TILE_PX;
         const maxR = zone.radius * TILE_PX;
 
-        // Subtle outer danger ring
         ctx.strokeStyle = 'rgba(56, 189, 248, 0.16)';
         ctx.lineWidth = 1.5;
         ctx.setLineDash([6, 6]);
@@ -177,7 +222,6 @@ export class StationRenderer {
         ctx.stroke();
         ctx.setLineDash([]);
 
-        // Two shrinking suction rings
         for (let k = 0; k < 2; k++) {
           const p = (timeMs / 1400 + k * 0.5 + zone.id * 0.23) % 1;
           const r = maxR * (1 - p);
@@ -189,12 +233,11 @@ export class StationRenderer {
           ctx.stroke();
         }
 
-        // Inward spiraling wind streaks
         const count = 14;
         for (let i = 0; i < count; i++) {
           const phase = (timeMs / 950 + i / count + zone.id * 0.17) % 1;
           const r1 = maxR * (1 - phase);
-          const r0 = Math.min(maxR, r1 + 22);
+          const r0 = Math.min(maxR, r1 + 24);
           const baseAng = (i / count) * Math.PI * 2 + zone.id * 1.1;
           const twist = phase * 0.55;
           const a0 = baseAng + twist * 0.7;
@@ -221,19 +264,19 @@ export class StationRenderer {
     ]) {
       const tx = t.pos.x * TILE_PX;
       const ty = t.pos.y * TILE_PX;
-      const pulse = 0.35 + 0.25 * Math.sin(timeMs / 280);
+      const pulse = 0.4 + 0.25 * Math.sin(timeMs / 280);
       ctx.strokeStyle = snap.gate_open
-        ? 'rgba(74, 222, 128, 0.45)'
+        ? 'rgba(74, 222, 128, 0.5)'
         : `rgba(56, 189, 248, ${pulse.toFixed(3)})`;
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(tx, ty, 18 + 4 * Math.sin(timeMs / 320), 0, Math.PI * 2);
+      ctx.arc(tx, ty, 20 + 4 * Math.sin(timeMs / 320), 0, Math.PI * 2);
       ctx.stroke();
 
-      ctx.fillStyle = snap.gate_open ? '#4ade80' : '#38bdf8';
+      ctx.fillStyle = snap.gate_open ? '#4ade80' : '#7dd3fc';
       ctx.font = 'bold 10px ui-monospace, monospace';
       ctx.textAlign = 'center';
-      ctx.fillText(t.label, tx, ty - 22);
+      ctx.fillText(t.label, tx, ty - 28);
     }
 
     // Boss Gate Checkpoint aura
@@ -241,8 +284,8 @@ export class StationRenderer {
     const cpY = 17.5 * TILE_PX;
     ctx.strokeStyle =
       snap.player.checkpoint === 'boss_gate'
-        ? 'rgba(74, 222, 128, 0.55)'
-        : 'rgba(148, 163, 184, 0.25)';
+        ? 'rgba(74, 222, 128, 0.7)'
+        : 'rgba(148, 163, 184, 0.35)';
     ctx.lineWidth = 2;
     ctx.setLineDash([5, 4]);
     ctx.beginPath();
@@ -250,23 +293,27 @@ export class StationRenderer {
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // Iron Gate laser barrier (closed vs open)
+    // Iron Gate sprite + laser energy barrier
     for (const { c, r } of this.gateTiles) {
       const x = c * TILE_PX;
       const y = r * TILE_PX;
+      const gateSprite = snap.gate_open ? this.sprites.gateOpen : this.sprites.gateClosed;
+      if (gateSprite.ready) {
+        ctx.drawImage(gateSprite, x, y, TILE_PX, TILE_PX);
+      }
       if (!snap.gate_open) {
-        const flicker = 0.7 + 0.25 * Math.sin(timeMs / 90 + r);
-        ctx.fillStyle = `rgba(239, 68, 68, ${(0.25 * flicker).toFixed(2)})`;
+        const flicker = 0.65 + 0.25 * Math.sin(timeMs / 90 + r);
+        ctx.fillStyle = `rgba(239, 68, 68, ${(0.22 * flicker).toFixed(2)})`;
         ctx.fillRect(x + 8, y, TILE_PX - 16, TILE_PX);
         ctx.strokeStyle = `rgba(248, 113, 113, ${flicker.toFixed(2)})`;
-        ctx.lineWidth = 4;
+        ctx.lineWidth = 3.5;
         ctx.beginPath();
         ctx.moveTo(x + TILE_PX * 0.5, y);
         ctx.lineTo(x + TILE_PX * 0.5, y + TILE_PX);
         ctx.stroke();
       } else {
-        ctx.fillStyle = 'rgba(74, 222, 128, 0.28)';
-        ctx.fillRect(x + 14, y + 4, 14, TILE_PX - 8);
+        ctx.fillStyle = 'rgba(74, 222, 128, 0.16)';
+        ctx.fillRect(x + 6, y + 4, TILE_PX - 12, TILE_PX - 8);
       }
     }
   }
@@ -278,37 +325,53 @@ export class StationRenderer {
       const bob = Math.sin(timeMs / 260 + item.id) * 4;
       const y = item.pos.y * TILE_PX + bob;
 
-      // Halo
-      const grad = ctx.createRadialGradient(x, y, 2, x, y, 22);
-      grad.addColorStop(0, 'rgba(34, 211, 238, 0.55)');
+      // Ground shadow
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
+      ctx.beginPath();
+      ctx.ellipse(x, item.pos.y * TILE_PX + 14, 12, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Halo glow
+      const grad = ctx.createRadialGradient(x, y, 2, x, y, 26);
+      grad.addColorStop(0, 'rgba(34, 211, 238, 0.58)');
       grad.addColorStop(1, 'rgba(34, 211, 238, 0)');
       ctx.fillStyle = grad;
       ctx.beginPath();
-      ctx.arc(x, y, 22, 0, Math.PI * 2);
+      ctx.arc(x, y, 26, 0, Math.PI * 2);
       ctx.fill();
 
-      // Holo diamond chip
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.rotate(Math.PI / 4);
-      ctx.fillStyle = '#0891b2';
-      ctx.strokeStyle = '#67e8f9';
-      ctx.lineWidth = 2;
-      ctx.fillRect(-9, -9, 18, 18);
-      ctx.strokeRect(-9, -9, 18, 18);
-      ctx.restore();
+      // Crisp crystal sprite from tileset
+      if (this.sprites.cipher.ready) {
+        const w = 32;
+        const h = 38;
+        ctx.drawImage(this.sprites.cipher, Math.round(x - w / 2), Math.round(y - h / 2), w, h);
+      } else {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(Math.PI / 4);
+        ctx.fillStyle = '#0891b2';
+        ctx.strokeStyle = '#67e8f9';
+        ctx.lineWidth = 2;
+        ctx.fillRect(-9, -9, 18, 18);
+        ctx.strokeRect(-9, -9, 18, 18);
+        ctx.restore();
+      }
 
+      ctx.fillStyle = 'rgba(6, 12, 24, 0.8)';
+      const tag = `${item.label} (${item.vec.x},${item.vec.y})`;
+      const tw = tag.length * 6.5 + 10;
+      ctx.fillRect(x - tw / 2, y - 34, tw, 15);
       ctx.fillStyle = '#ecfeff';
-      ctx.font = 'bold 11px ui-monospace, monospace';
+      ctx.font = 'bold 10px ui-monospace, monospace';
       ctx.textAlign = 'center';
-      ctx.fillText(`${item.label} (${item.vec.x},${item.vec.y})`, x, y - 16);
+      ctx.fillText(tag, x, y - 23);
     }
   }
 
   drawLaserBeam(ctx, x0, y0, x1, y1, color = '#ef4444') {
     ctx.save();
     ctx.strokeStyle = color;
-    ctx.globalAlpha = 0.3;
+    ctx.globalAlpha = 0.34;
     ctx.lineWidth = 9;
     ctx.lineCap = 'round';
     ctx.beginPath();
@@ -316,9 +379,9 @@ export class StationRenderer {
     ctx.lineTo(x1, y1);
     ctx.stroke();
 
-    ctx.globalAlpha = 0.95;
+    ctx.globalAlpha = 0.96;
     ctx.strokeStyle = '#fecaca';
-    ctx.lineWidth = 2.5;
+    ctx.lineWidth = 2.6;
     ctx.beginPath();
     ctx.moveTo(x0, y0);
     ctx.lineTo(x1, y1);
@@ -335,13 +398,22 @@ export class StationRenderer {
       const ey = l.end.y * TILE_PX;
       this.drawLaserBeam(ctx, ox, oy, ex, ey, '#f43f5e');
 
-      ctx.fillStyle = '#1e293b';
-      ctx.strokeStyle = '#f43f5e';
-      ctx.lineWidth = 2;
+      if (this.sprites.turret.ready) {
+        ctx.drawImage(this.sprites.turret, Math.round(ox - 18), Math.round(oy - 22), 36, 36);
+      } else {
+        ctx.fillStyle = '#1e293b';
+        ctx.strokeStyle = '#f43f5e';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(ox, oy, 9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      // Glowing red emitter eye
+      ctx.fillStyle = '#ff4d6d';
       ctx.beginPath();
-      ctx.arc(ox, oy, 8, 0, Math.PI * 2);
+      ctx.arc(ox, oy - 4, 3.5 + Math.sin(timeMs / 140), 0, Math.PI * 2);
       ctx.fill();
-      ctx.stroke();
     }
 
     // Patrol Drones + Markov State + Rotating Lasers
@@ -358,46 +430,59 @@ export class StationRenderer {
       ctx.globalAlpha = 0.09;
       ctx.beginPath();
       ctx.moveTo(dx, dy);
-      ctx.arc(dx, dy, 4.2 * TILE_PX, fang - 0.78, fang + 0.78);
+      ctx.arc(dx, dy, 4.4 * TILE_PX, fang - 0.78, fang + 0.78);
       ctx.closePath();
       ctx.fill();
       ctx.globalAlpha = 1;
 
       this.drawLaserBeam(ctx, dx, dy, ex, ey, d.state === 'alert' ? '#ef4444' : '#fb7185');
 
-      // Drone chassis
-      ctx.save();
-      ctx.translate(dx, dy);
-      ctx.rotate(fang);
-      ctx.fillStyle = '#0f172a';
-      ctx.strokeStyle = col;
-      ctx.lineWidth = 2.5;
+      // Hover bob + shadow
+      const hover = Math.sin(timeMs / 210 + d.id * 1.4) * 3;
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
       ctx.beginPath();
-      ctx.arc(0, 0, 12, 0, Math.PI * 2);
+      ctx.ellipse(dx, dy + 16, 14, 5, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.stroke();
 
-      // Rotors
-      const spin = timeMs / 80;
-      ctx.strokeStyle = '#94a3b8';
-      ctx.lineWidth = 1.5;
-      for (const [rx, ry] of [[-9, -9], [9, -9], [-9, 9], [9, 9]]) {
+      // Status aura ring
+      ctx.strokeStyle = col;
+      ctx.globalAlpha = 0.65;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(dx, dy + hover, 20, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+
+      // Crisp Drone Sprite
+      if (this.sprites.drone.ready) {
+        ctx.save();
+        ctx.translate(Math.round(dx), Math.round(dy + hover));
+        if (d.facing.x < -0.1) ctx.scale(-1, 1);
+        ctx.drawImage(this.sprites.drone, -20, -20, 40, 40);
+        ctx.restore();
+      } else {
+        ctx.save();
+        ctx.translate(dx, dy + hover);
+        ctx.rotate(fang);
+        ctx.fillStyle = '#0f172a';
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 2.5;
         ctx.beginPath();
-        ctx.arc(rx, ry, 4, spin, spin + Math.PI * 1.4);
+        ctx.arc(0, 0, 12, 0, Math.PI * 2);
+        ctx.fill();
         ctx.stroke();
+        ctx.restore();
       }
 
-      // Eye sensor
-      ctx.fillStyle = col;
-      ctx.beginPath();
-      ctx.arc(6, 0, 3.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-
+      // Markov State badge
+      ctx.fillStyle = 'rgba(6, 10, 20, 0.85)';
+      const st = d.state.toUpperCase();
+      const sw = st.length * 6 + 10;
+      ctx.fillRect(dx - sw / 2, dy + hover - 34, sw, 13);
       ctx.fillStyle = col;
       ctx.font = 'bold 9px ui-monospace, monospace';
       ctx.textAlign = 'center';
-      ctx.fillText(d.state.toUpperCase(), dx, dy - 18);
+      ctx.fillText(st, dx, dy + hover - 24);
     }
   }
 
@@ -417,64 +502,88 @@ export class StationRenderer {
       ctx.beginPath();
       ctx.arc(tx, ty, rad, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = 'rgba(248, 113, 113, 0.9)';
+      ctx.strokeStyle = 'rgba(248, 113, 113, 0.92)';
       ctx.lineWidth = 2.5;
       ctx.stroke();
-      ctx.fillStyle = 'rgba(239, 68, 68, 0.25)';
+      ctx.fillStyle = 'rgba(239, 68, 68, 0.28)';
       ctx.beginPath();
       ctx.arc(tx, ty, rad * progress, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    const ang = Math.atan2(b.facing.y, b.facing.x);
-    ctx.save();
-    ctx.translate(bx, by);
-    ctx.rotate(ang);
-
-    // Aura
-    const pulse = 26 + 4 * Math.sin(timeMs / 180);
-    ctx.strokeStyle = col;
-    ctx.globalAlpha = 0.5;
-    ctx.lineWidth = 2;
+    // Ground shadow
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.48)';
     ctx.beginPath();
-    ctx.arc(0, 0, pulse, 0, Math.PI * 2);
+    ctx.ellipse(bx, by + 26, 40, 14, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Status aura ring
+    const pulse = 36 + 5 * Math.sin(timeMs / 180);
+    ctx.strokeStyle = col;
+    ctx.globalAlpha = 0.55;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(bx, by, pulse, 0, Math.PI * 2);
     ctx.stroke();
     ctx.globalAlpha = 1;
 
-    // Monster body
-    ctx.fillStyle = b.hit_flash > 0 ? '#ffffff' : '#581c87';
-    ctx.strokeStyle = b.attack_mode === 'light_windup' ? '#fde047' : '#e879f9';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(22, 0);
-    ctx.lineTo(8, -18);
-    ctx.lineTo(-18, -14);
-    ctx.lineTo(-14, 0);
-    ctx.lineTo(-18, 14);
-    ctx.lineTo(8, 18);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+    // Pick crisp boss animation frame from pixel-mecha-alien-clean.png
+    let sprite = this.sprites.bossIdle;
+    let drawW = 108;
+    let drawH = 72;
+    if (b.attack_mode === 'heavy_telegraph') {
+      sprite = this.sprites.bossHeavy;
+      drawW = 84;
+      drawH = 100;
+    } else if (b.attack_mode === 'light_windup') {
+      sprite = this.sprites.bossCrouch;
+      drawW = 86;
+      drawH = 70;
+    } else if (b.state === 'alert') {
+      sprite = Math.floor(timeMs / 240) % 2 === 0 ? this.sprites.bossIdle : this.sprites.bossStand;
+      if (sprite === this.sprites.bossStand) {
+        drawW = 76;
+        drawH = 88;
+      }
+    }
 
-    // Glowing core & mandibles
-    ctx.fillStyle = b.hit_flash > 0 ? '#fca5a5' : '#f43f5e';
-    ctx.beginPath();
-    ctx.arc(2, 0, 7, 0, Math.PI * 2);
-    ctx.fill();
+    const bob = Math.sin(timeMs / 260) * 3;
+    ctx.save();
+    ctx.translate(Math.round(bx), Math.round(by + bob));
+    if (b.facing.x > 0.15) ctx.scale(-1, 1);
 
+    if (b.hit_flash > 0) {
+      ctx.filter = 'brightness(2.8) saturate(0.2)';
+    }
+
+    if (sprite.ready) {
+      ctx.drawImage(sprite, Math.round(-drawW / 2), Math.round(-drawH / 2 - 6), drawW, drawH);
+    } else {
+      ctx.fillStyle = b.hit_flash > 0 ? '#ffffff' : '#581c87';
+      ctx.strokeStyle = '#e879f9';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, 26, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.filter = 'none';
     ctx.restore();
 
     // Boss HP Bar
-    const bw = 68;
-    const bh = 7;
+    const bw = 92;
+    const bh = 8;
     ctx.fillStyle = '#090d16';
-    ctx.fillRect(bx - bw / 2, by - 36, bw, bh);
+    ctx.fillRect(bx - bw / 2, by - 54, bw, bh);
+    ctx.strokeStyle = '#475569';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(bx - bw / 2, by - 54, bw, bh);
     ctx.fillStyle = '#e11d48';
-    ctx.fillRect(bx - bw / 2 + 1, by - 35, ((bw - 2) * b.hp) / b.max_hp, bh - 2);
+    ctx.fillRect(bx - bw / 2 + 1, by - 53, ((bw - 2) * b.hp) / b.max_hp, bh - 2);
     ctx.fillStyle = '#fce7f3';
     ctx.font = 'bold 10px ui-monospace, monospace';
     ctx.textAlign = 'center';
-    ctx.fillText(`XENOMECH (${b.hp}/${b.max_hp})`, bx, by - 41);
+    ctx.fillText(`XENOMECH (${b.hp}/${b.max_hp})`, bx, by - 60);
   }
 
   drawLabPortal(ctx, snap, timeMs) {
@@ -486,57 +595,71 @@ export class StationRenderer {
     ctx.save();
     ctx.translate(px, py);
 
-    // Outer ambient glow
-    const grad = ctx.createRadialGradient(0, 0, 4, 0, 0, 44 * pulse);
-    grad.addColorStop(0, 'rgba(56, 189, 248, 0.92)');
-    grad.addColorStop(0.45, 'rgba(168, 85, 247, 0.55)');
+    const grad = ctx.createRadialGradient(0, 0, 6, 0, 0, 52 * pulse);
+    grad.addColorStop(0, 'rgba(56, 189, 248, 0.85)');
+    grad.addColorStop(0.5, 'rgba(168, 85, 247, 0.45)');
     grad.addColorStop(1, 'rgba(56, 189, 248, 0)');
     ctx.fillStyle = grad;
     ctx.beginPath();
-    ctx.arc(0, 0, 44 * pulse, 0, Math.PI * 2);
+    ctx.arc(0, 0, 52 * pulse, 0, Math.PI * 2);
     ctx.fill();
 
-    // Rotating energy ring
+    if (this.sprites.portal.ready) {
+      const pw = Math.round(64 * pulse);
+      const ph = Math.round(60 * pulse);
+      ctx.drawImage(this.sprites.portal, Math.round(-pw / 2), Math.round(-ph / 2), pw, ph);
+    }
+
     ctx.save();
     ctx.rotate(spin);
     ctx.strokeStyle = '#7dd3fc';
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 2.5;
     ctx.setLineDash([12, 8]);
     ctx.beginPath();
-    ctx.arc(0, 0, 26 * pulse, 0, Math.PI * 2);
+    ctx.arc(0, 0, 34 * pulse, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
 
-    // Inner counter-rotating ring
-    ctx.save();
-    ctx.rotate(-spin * 1.4);
-    ctx.strokeStyle = '#c084fc';
-    ctx.lineWidth = 2.5;
-    ctx.setLineDash([8, 6]);
-    ctx.beginPath();
-    ctx.arc(0, 0, 17, 0, Math.PI * 2);
-    ctx.stroke();
     ctx.restore();
 
-    // Portal core
-    ctx.fillStyle = '#0c4a6e';
-    ctx.beginPath();
-    ctx.arc(0, 0, 13, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#e0f2fe';
-    ctx.globalAlpha = 0.7 + 0.3 * Math.sin(timeMs / 130);
-    ctx.beginPath();
-    ctx.arc(0, 0, 6, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.globalAlpha = 1;
-
-    ctx.restore();
-
-    // Label
+    ctx.fillStyle = 'rgba(6, 12, 24, 0.82)';
+    ctx.fillRect(px - 62, py - 56, 124, 16);
     ctx.fillStyle = '#bae6fd';
     ctx.font = 'bold 10px ui-monospace, monospace';
     ctx.textAlign = 'center';
-    ctx.fillText('PORTAL LAB B1 [E]', px, py - 38);
+    ctx.fillText('PORTAL LAB B1 [E]', px, py - 44);
+  }
+
+  pickMechaFrame(p, timeMs) {
+    const speed = Math.hypot(p.vel.x, p.vel.y);
+    if (p.attack_timer > 0) {
+      const idx = p.attack_timer > 0.1 ? 0 : 1;
+      return {
+        img: this.sprites.mechaAttack[idx],
+        flipX: p.facing.x < -0.15,
+      };
+    }
+    if (speed > 0.25) {
+      const animRate = p.sprinting ? 95 : 145;
+      const side = Math.abs(p.facing.x) >= Math.abs(p.facing.y) * 0.7;
+      if (side) {
+        const frames = this.sprites.mechaWalkRight;
+        return {
+          img: frames[Math.floor(timeMs / animRate) % frames.length],
+          flipX: p.facing.x < 0,
+        };
+      }
+      const frames = this.sprites.mechaWalkDown;
+      return {
+        img: frames[Math.floor(timeMs / animRate) % frames.length],
+        flipX: false,
+      };
+    }
+    const idle = this.sprites.mechaIdle;
+    return {
+      img: idle[Math.floor(timeMs / 420) % idle.length],
+      flipX: p.facing.x < -0.35,
+    };
   }
 
   drawPlayer(ctx, snap, timeMs) {
@@ -559,8 +682,8 @@ export class StationRenderer {
         ctx.lineCap = 'round';
         for (let i = -1; i <= 1; i++) {
           const phase = (timeMs / 360 + (i + 1) * 0.33) % 1;
-          const offset = i * 9;
-          const startD = -18 + phase * 18;
+          const offset = i * 10;
+          const startD = -20 + phase * 18;
           const endD = startD + 16;
           const alpha = 0.65 * Math.sin(phase * Math.PI);
           ctx.strokeStyle = `rgba(186, 230, 253, ${alpha.toFixed(3)})`;
@@ -578,84 +701,82 @@ export class StationRenderer {
       ctx.globalAlpha = 0.45;
     }
 
-    // Melee energy blade swing arc (0.2s active duration)
-    if (p.attack_timer > 0) {
-      const t = 1 - p.attack_timer / 0.2;
-      const startA = ang - 1.15;
-      const endA = ang + 1.15;
-      ctx.save();
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
-      ctx.lineWidth = 10 * (1 - t * 0.4);
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.arc(px, py, 1.0 * TILE_PX + 14, startA, startA + (endA - startA) * Math.min(1, t * 1.4));
-      ctx.stroke();
+    // Ground shadow
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+    ctx.beginPath();
+    ctx.ellipse(px, py + 15, 14, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
 
-      ctx.strokeStyle = '#e0f2fe';
-      ctx.lineWidth = 3;
+    // Sprint thruster glow ring
+    if (p.sprinting) {
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(ang);
+      const flame = 12 + Math.random() * 10;
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.85)';
       ctx.beginPath();
-      ctx.arc(px, py, 1.0 * TILE_PX + 14, startA, endA);
-      ctx.stroke();
+      ctx.moveTo(-12, -7);
+      ctx.lineTo(-12 - flame, -4);
+      ctx.lineTo(-12, -1);
+      ctx.moveTo(-12, 1);
+      ctx.lineTo(-12 - flame, 4);
+      ctx.lineTo(-12, 7);
+      ctx.fill();
       ctx.restore();
     }
 
-    ctx.save();
-    ctx.translate(px, py);
-    ctx.rotate(ang);
-
-    // Sprint thrusters
-    if (p.sprinting) {
-      const flame = 10 + Math.random() * 8;
-      ctx.fillStyle = '#38bdf8';
-      ctx.beginPath();
-      ctx.moveTo(-12, -5);
-      ctx.lineTo(-12 - flame, -3);
-      ctx.lineTo(-12, -1);
-      ctx.moveTo(-12, 1);
-      ctx.lineTo(-12 - flame, 3);
-      ctx.lineTo(-12, 5);
-      ctx.fill();
+    // Melee energy blade swing arc sprite!
+    if (p.attack_timer > 0) {
+      const t = 1 - p.attack_timer / 0.2;
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(ang);
+      if (this.sprites.mechaSlash.ready) {
+        ctx.globalAlpha = Math.max(0.25, 1 - t * 0.65);
+        const sSize = 62;
+        ctx.drawImage(this.sprites.mechaSlash, 10, -sSize / 2, sSize * 0.78, sSize);
+      } else {
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.9)';
+        ctx.lineWidth = 9;
+        ctx.beginPath();
+        ctx.arc(0, 0, TILE_PX + 12, -1.1, 1.1);
+        ctx.stroke();
+      }
+      ctx.restore();
     }
 
-    // Mecha shoulders + chassis
-    ctx.fillStyle = '#334155';
-    ctx.strokeStyle = '#94a3b8';
-    ctx.lineWidth = 2;
-    ctx.fillRect(-10, -13, 18, 26);
-    ctx.strokeRect(-10, -13, 18, 26);
-
-    // Head / Helmet
-    ctx.fillStyle = '#0ea5e9';
-    ctx.strokeStyle = '#e0f2fe';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(2, 0, 9, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // Glowing Visor
-    ctx.fillStyle = '#fef08a';
-    ctx.fillRect(5, -5, 5, 10);
-
-    // Right arm energy blade emitter
-    ctx.fillStyle = '#38bdf8';
-    ctx.fillRect(4, 9, 10, 4);
-
+    // Crisp Mecha Player Sprite (pixel-mecha-alien-clean.png)
+    const { img, flipX } = this.pickMechaFrame(p, timeMs);
+    ctx.save();
+    ctx.translate(Math.round(px), Math.round(py));
+    if (flipX) ctx.scale(-1, 1);
+    if (img && img.ready) {
+      const size = 54;
+      ctx.drawImage(img, -size / 2, -size / 2 - 6, size, size);
+    } else {
+      ctx.fillStyle = '#0ea5e9';
+      ctx.strokeStyle = '#e0f2fe';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
     ctx.restore();
     ctx.globalAlpha = 1;
 
     // Nearby interaction floating hint
     if (snap.nearby) {
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
       ctx.strokeStyle = '#38bdf8';
       ctx.lineWidth = 1.5;
-      const w = Math.max(140, snap.nearby.label.length * 6.8 + 16);
-      ctx.fillRect(px - w / 2, py - 42, w, 20);
-      ctx.strokeRect(px - w / 2, py - 42, w, 20);
+      const w = Math.max(150, snap.nearby.label.length * 6.8 + 16);
+      ctx.fillRect(px - w / 2, py - 48, w, 20);
+      ctx.strokeRect(px - w / 2, py - 48, w, 20);
       ctx.fillStyle = '#e0f2fe';
       ctx.font = 'bold 11px ui-monospace, monospace';
       ctx.textAlign = 'center';
-      ctx.fillText(snap.nearby.label, px, py - 28);
+      ctx.fillText(snap.nearby.label, px, py - 34);
     }
   }
 
@@ -670,9 +791,11 @@ export class StationRenderer {
       }
       ctx.save();
       ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
-      ctx.fillStyle = p.color;
+      ctx.fillStyle = '#060a13';
       ctx.font = 'bold 13px ui-monospace, monospace';
       ctx.textAlign = 'center';
+      ctx.fillText(p.text, p.x * TILE_PX + 1, p.y * TILE_PX + 1);
+      ctx.fillStyle = p.color;
       ctx.fillText(p.text, p.x * TILE_PX, p.y * TILE_PX);
       ctx.restore();
     }
@@ -699,30 +822,25 @@ export class StationRenderer {
       }
     }
 
-    // Terminal
     m.fillStyle = '#38bdf8';
     m.fillRect(TERMINAL_POS.x * s - 2, TERMINAL_POS.y * s - 2, 5, 5);
 
-    // Uncollected ciphers
     for (const c of snap.ciphers) {
       if (c.collected) continue;
       m.fillStyle = '#22d3ee';
       m.fillRect(c.pos.x * s - 2, c.pos.y * s - 2, 4, 4);
     }
 
-    // Drones
     for (const d of snap.drones) {
       m.fillStyle = STATE_COLOR[d.state] || '#facc15';
       m.fillRect(d.pos.x * s - 2, d.pos.y * s - 2, 4, 4);
     }
 
-    // Boss
     if (snap.boss.alive) {
       m.fillStyle = '#e879f9';
       m.fillRect(snap.boss.pos.x * s - 3, snap.boss.pos.y * s - 3, 6, 6);
     }
 
-    // Player
     m.fillStyle = '#fef08a';
     m.beginPath();
     m.arc(snap.player.pos.x * s, snap.player.pos.y * s, 3, 0, Math.PI * 2);

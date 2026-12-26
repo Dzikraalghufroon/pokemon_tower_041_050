@@ -1,5 +1,5 @@
 import init, { MechaGame } from './pkg/game_wasm.js';
-import { StationRenderer } from './renderer.js';
+import { StationRenderer } from './renderer.js?v=2';
 import { drawVectorPreview } from './vector-preview.js';
 import { sfx } from './audio.js';
 
